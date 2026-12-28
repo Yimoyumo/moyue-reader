@@ -2,6 +2,18 @@
 
 安静好用的电脑端 TXT 小说阅读器。本地运行、不联网，自动整理章节，把喜欢的文字收进一方干净的角落。
 
+## 界面预览
+
+| 书架 | 翻页阅读 |
+| :---: | :---: |
+| ![书架](docs/screenshots/shelf.webp) | ![翻页阅读](docs/screenshots/reader-paged.webp) |
+| **目录与书签** | **全文搜索** |
+| ![目录与书签](docs/screenshots/reader-toc.webp) | ![全文搜索](docs/screenshots/reader-search.webp) |
+| **阅读设置** | **夜间主题 · 滚动阅读** |
+| ![阅读设置](docs/screenshots/reader-settings.webp) | ![夜间主题 · 滚动阅读](docs/screenshots/reader-night.webp) |
+
+> 展示用书籍均为项目自带的示例小说或测试用原创文本。
+
 ## 功能
 
 - **书架**：导入按钮、批量导入、拖放 TXT 到窗口；支持搜索、排序、置顶、从头开始、移除
@@ -123,6 +135,7 @@ moyue-reader/
 │           ├── config.js        # 阅读设置与主题配置
 │           └── util.js          # 通用工具
 ├── samples/sample-yunbian.txt   # 示例小说
+├── docs/screenshots/            # README 界面展示图
 ├── scripts/build-linux.mjs      # Linux 打包脚本（deb + tar.gz + 运行目录）
 └── tests/
     ├── unit.test.js             # 解析、编码、位置换算、设置单测
