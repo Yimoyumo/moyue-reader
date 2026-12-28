@@ -39,7 +39,24 @@ jobs:
         run: npm run test:unit
 
       - name: Build Linux packages
-        run: npm run build:linux
+        shell: bash
+        run: |
+          set -o pipefail
+          npm run build:linux 2>&1 | tee build.log
+
+      - name: Publish failure log to ci-logs branch
+        if: failure()
+        shell: bash
+        run: |
+          set -e
+          if [ ! -f build.log ]; then echo "build.log was not created" > build.log; fi
+          cp build.log ci-build.log
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B ci-logs
+          git add -f ci-build.log
+          git commit -m "ci: build log for run ${GITHUB_RUN_ID}" || true
+          git push -f origin ci-logs
 
       - name: Publish GitHub Release
         env:
