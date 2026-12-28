@@ -81,8 +81,15 @@ fi
 exec "$HERE/moyue" $SANDBOX_FLAG "$@"
 `;
 
+// Electron 45+ downloads its binary lazily on first use instead of via a
+// postinstall script, so a fresh `npm ci` (e.g. in CI) has no runtime yet.
+const electronInstallScript = path.join(ROOT, 'node_modules', 'electron', 'install.js');
+if (!fs.existsSync(path.join(ELECTRON_DIST, 'electron')) && fs.existsSync(electronInstallScript)) {
+  log('Electron 运行时尚未下载，正在通过 electron/install.js 获取…');
+  run(process.execPath, [electronInstallScript]);
+}
 if (!fs.existsSync(path.join(ELECTRON_DIST, 'electron'))) {
-  console.error('Electron runtime not found. Run "npm install" first.');
+  console.error('Electron runtime not found. Run "node node_modules/electron/install.js" first.');
   process.exit(1);
 }
 for (const required of ['README.md', 'LICENSE', 'samples/sample-yunbian.txt', 'src/main/main.cjs']) {
