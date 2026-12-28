@@ -18,7 +18,9 @@
 
 ## 安装与运行（Linux）
 
-运行 `npm run build:linux` 打包后，构建产物会生成在 `dist/`（仓库不提交二进制产物）：
+已发布的安装包可在 [GitHub Releases](https://github.com/Yimoyumo/moyue-reader/releases) 直接下载。
+
+也可以本地运行 `npm run build:linux` 打包，构建产物会生成在 `dist/`（仓库不提交二进制产物）：
 
 | 文件 | 说明 |
 | --- | --- |
