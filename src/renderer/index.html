@@ -1,0 +1,448 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>墨阅 · TXT 小说阅读器</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body class="booting mode-shelf" data-theme="parchment">
+
+  <!-- ================================================================ -->
+  <!-- SVG icon sprite                                                   -->
+  <!-- ================================================================ -->
+  <svg class="svg-sprite" width="0" height="0" aria-hidden="true" focusable="false">
+    <defs>
+      <symbol id="i-brand" viewBox="0 0 40 40">
+        <defs>
+          <linearGradient id="brandGrad" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#316452"/>
+            <stop offset="1" stop-color="#163329"/>
+          </linearGradient>
+        </defs>
+        <rect width="40" height="40" rx="11" fill="url(#brandGrad)"/>
+        <circle cx="27.4" cy="12.2" r="3.7" fill="#e3b77e"/>
+        <path d="M8.5 25.5c4.8-.4 8.4-1.8 11.5-4.2 3.1 2.4 6.7 3.8 11.5 4.2" fill="none" stroke="#f6eedc" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M8.5 30c4.8-.4 8.4-1.8 11.5-4.2 3.1 2.4 6.7 3.8 11.5 4.2" fill="none" stroke="#f6eedc" stroke-opacity=".55" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>
+        <path d="M20 21.3v4.5" stroke="#f6eedc" stroke-width="1.5" stroke-linecap="round"/>
+        <path d="M11.8 14c.1-1.1 1-1.9 2-1.9M16.4 13.2l.5-2.7M22.4 12.6c1-1.2 2.7-1.4 4-.5" fill="none" stroke="#e3b77e" stroke-opacity=".65" stroke-width="1.3" stroke-linecap="round"/>
+      </symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></symbol>
+      <symbol id="i-import" viewBox="0 0 24 24"><path d="M12 3.5v11.5"/><path d="m7.5 10.5 4.5 4.5 4.5-4.5"/><path d="M4.5 15.5v3a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-3"/></symbol>
+      <symbol id="i-arrow-left" viewBox="0 0 24 24"><path d="M19 12H5"/><path d="m11 18-6-6 6-6"/></symbol>
+      <symbol id="i-arrow-right" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m13 6 6 6-6 6"/></symbol>
+      <symbol id="i-chevron-left" viewBox="0 0 24 24"><path d="m14.5 18-6-6 6-6"/></symbol>
+      <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9.5 6 6 6-6 6"/></symbol>
+      <symbol id="i-chevron-down" viewBox="0 0 24 24"><path d="m6 9.5 6 6 6-6"/></symbol>
+      <symbol id="i-chevrons-left" viewBox="0 0 24 24"><path d="m11.5 17-5-5 5-5"/><path d="m18 17-5-5 5-5"/></symbol>
+      <symbol id="i-chevrons-right" viewBox="0 0 24 24"><path d="m6 7 5 5-5 5"/><path d="m12.5 7 5 5-5 5"/></symbol>
+      <symbol id="i-toc" viewBox="0 0 24 24"><path d="M8.5 6.5h11"/><path d="M8.5 12h11"/><path d="M8.5 17.5h11"/><circle cx="4.2" cy="6.5" r=".95" fill="currentColor" stroke="none"/><circle cx="4.2" cy="12" r=".95" fill="currentColor" stroke="none"/><circle cx="4.2" cy="17.5" r=".95" fill="currentColor" stroke="none"/></symbol>
+      <symbol id="i-settings" viewBox="0 0 24 24"><path d="M4 6.5h8"/><path d="M16 6.5h4"/><circle cx="14" cy="6.5" r="2"/><path d="M4 12h3"/><path d="M11 12h9"/><circle cx="9" cy="12" r="2"/><path d="M4 17.5h10"/><path d="M18 17.5h2"/><circle cx="16" cy="17.5" r="2"/></symbol>
+      <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="M6.5 4.5h11a.5.5 0 0 1 .5.5v15l-6-4.2-6 4.2V5a.5.5 0 0 1 .5-.5Z"/></symbol>
+      <symbol id="i-bookmark-filled" viewBox="0 0 24 24"><path d="M6.5 4.5h11a.5.5 0 0 1 .5.5v15l-6-4.2-6 4.2V5a.5.5 0 0 1 .5-.5Z" fill="currentColor"/></symbol>
+      <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+      <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15"/><path d="M9.5 7V4.5h5V7"/><path d="m6.5 7 .8 12.5h9.4L17.5 7"/><path d="M10 11v5M14 11v5"/></symbol>
+      <symbol id="i-pin" viewBox="0 0 24 24"><path d="M9 4.5h6l-1 5.5 3.5 3H6.5L10 10 9 4.5Z"/><path d="M12 13v6.5"/></symbol>
+      <symbol id="i-pin-filled" viewBox="0 0 24 24"><path d="M9 4.5h6l-1 5.5 3.5 3H6.5L10 10 9 4.5Z" fill="currentColor"/><path d="M12 13v6.5"/></symbol>
+      <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/><circle cx="18.5" cy="12" r="1.5" fill="currentColor" stroke="none"/></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 6.5"/></symbol>
+      <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></symbol>
+      <symbol id="i-book-open" viewBox="0 0 24 24"><path d="M12 6.8C10.2 5.2 7 5 3.5 6v12.6c3.5-1 6.7-.8 8.5.8 1.8-1.6 5-1.8 8.5-.8V6c-3.5-1-6.7-.8-8.5.8Z"/><path d="M12 6.8v12.6"/></symbol>
+      <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5"/><circle cx="12" cy="7.8" r="1" fill="currentColor" stroke="none"/></symbol>
+      <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+      <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+      <symbol id="i-minimize" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+      <symbol id="i-maximize" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="1.8"/></symbol>
+      <symbol id="i-restore" viewBox="0 0 24 24"><rect x="8" y="4.5" width="11.5" height="11.5" rx="1.8"/><path d="M16 16.5v1.5a1.5 1.5 0 0 1-1.5 1.5h-9A1.5 1.5 0 0 1 4 18V9a1.5 1.5 0 0 1 1.5-1.5H7"/></symbol>
+      <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+      <symbol id="i-reset" viewBox="0 0 24 24"><path d="M4.5 12a7.5 7.5 0 1 0 2.2-5.3L4.5 9"/><path d="M4.5 4.5V9H9"/></symbol>
+      <symbol id="i-loader" viewBox="0 0 24 24"><path d="M12 3.5a8.5 8.5 0 1 0 8.5 8.5"/></symbol>
+      <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 4 3.5 19h17L12 4Z"/><path d="M12 9.5V14"/><circle cx="12" cy="16.6" r=".9" fill="currentColor" stroke="none"/></symbol>
+      <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3.5 7.5a2 2 0 0 1 2-2h4l2 2.2h7a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2V7.5Z"/></symbol>
+      <symbol id="i-type" viewBox="0 0 24 24"><path d="M5 7V5h14v2"/><path d="M12 5v14"/><path d="M9 19h6"/></symbol>
+      <symbol id="i-quote" viewBox="0 0 24 24"><path d="M9.5 6.5C6.4 8 4.5 10.8 4.5 14.2c0 2 1.3 3.3 3 3.3s2.9-1.2 2.9-3c0-1.7-1.2-2.8-2.7-2.8-.3 0-.6 0-.8.1.4-1.6 1.6-2.9 3.4-3.8l-.8-1.5Z"/><path d="M18.5 6.5C15.4 8 13.5 10.8 13.5 14.2c0 2 1.3 3.3 3 3.3s2.9-1.2 2.9-3c0-1.7-1.2-2.8-2.7-2.8-.3 0-.6 0-.8.1.4-1.6 1.6-2.9 3.4-3.8l-.8-1.5Z"/></symbol>
+    </defs>
+  </svg>
+
+  <!-- Boot screen -->
+  <div class="boot-screen" aria-hidden="true">
+    <svg class="boot-logo" width="58" height="58" viewBox="0 0 40 40"><use href="#i-brand"></use></svg>
+    <div class="boot-name">墨阅</div>
+  </div>
+
+  <!-- ================================================================ -->
+  <!-- Title bar                                                         -->
+  <!-- ================================================================ -->
+  <header class="titlebar" id="titlebar">
+    <div class="titlebar-left">
+      <button class="brand" id="brandHome" type="button" aria-label="墨阅 · 我的书架">
+        <svg class="brand-logo" width="27" height="27" viewBox="0 0 40 40" aria-hidden="true"><use href="#i-brand"></use></svg>
+        <span class="brand-text">
+          <span class="brand-name">墨阅</span>
+          <span class="brand-en">MOYUE READER</span>
+        </span>
+      </button>
+      <div class="reader-crumb" id="readerCrumb">
+        <button class="crumb-back" id="btnBackShelf" type="button" title="返回书架 (Esc)">
+          <svg class="icon" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-arrow-left"></use></svg>
+          <span>书架</span>
+        </button>
+        <span class="crumb-sep" aria-hidden="true"></span>
+        <span class="crumb-book" id="crumbBook"></span>
+        <span class="crumb-dot" aria-hidden="true">·</span>
+        <span class="crumb-chapter" id="crumbChapter"></span>
+      </div>
+    </div>
+    <div class="titlebar-drag"></div>
+    <div class="win-controls" id="winControls">
+      <button class="win-btn" id="winMin" type="button" title="最小化" aria-label="最小化">
+        <svg class="icon" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-minimize"></use></svg>
+      </button>
+      <button class="win-btn" id="winMax" type="button" title="最大化" aria-label="最大化">
+        <svg class="icon win-max-icon" width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-maximize"></use></svg>
+      </button>
+      <button class="win-btn win-close" id="winClose" type="button" title="关闭" aria-label="关闭">
+        <svg class="icon" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-close"></use></svg>
+      </button>
+    </div>
+  </header>
+
+  <main id="app">
+    <!-- ============================================================== -->
+    <!-- Shelf view                                                      -->
+    <!-- ============================================================== -->
+    <section id="shelfView" class="view shelf-view active" aria-label="我的书架">
+      <div class="shelf-scroll" id="shelfScroll">
+        <div class="shelf-inner">
+          <header class="shelf-header">
+            <div class="shelf-heading">
+              <p class="shelf-eyebrow">MY LIBRARY <span class="eyebrow-cn">个人书房</span></p>
+              <h1>我的书架</h1>
+              <p class="shelf-sub"><span id="shelfStats">正在整理书架…</span><span class="sub-dot">·</span><span>把喜欢的文字，收进一方安静的角落。</span></p>
+            </div>
+            <div class="shelf-actions">
+              <label class="shelf-search" for="shelfSearch">
+                <span class="search-ico"><svg class="icon" width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"></use></svg></span>
+                <input id="shelfSearch" type="text" placeholder="搜索书名或作者" autocomplete="off" spellcheck="false">
+                <button type="button" id="shelfSearchClear" class="search-clear hidden" aria-label="清空搜索">
+                  <svg class="icon" width="12" height="12" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-x"></use></svg>
+                </button>
+              </label>
+              <button type="button" class="btn btn-primary btn-import" data-action="import">
+                <span class="btn-ico"><svg class="icon" width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-import"></use></svg></span>
+                <span class="btn-label">导入 TXT</span>
+              </button>
+            </div>
+          </header>
+
+          <section id="heroSlot" class="hero-slot" aria-label="继续阅读"></section>
+
+          <section id="librarySection" class="library-section">
+            <div class="section-head" id="libraryHead">
+              <div class="section-title-wrap">
+                <h2>全部藏书</h2>
+                <span class="section-count" id="gridCount"></span>
+              </div>
+              <div class="sort-wrap">
+                <span class="sort-label">排序</span>
+                <select id="sortSelect" aria-label="排序方式">
+                  <option value="recent">最近阅读</option>
+                  <option value="added">最近导入</option>
+                  <option value="title">按书名</option>
+                </select>
+                <span class="sort-caret" aria-hidden="true"><svg class="icon" width="14" height="14" viewBox="0 0 24 24"><use href="#i-chevron-down"></use></svg></span>
+              </div>
+            </div>
+
+            <div id="bookGrid" class="book-grid"></div>
+
+            <div id="emptySearch" class="empty-search hidden">
+              <div class="empty-search-ico" aria-hidden="true"><svg class="icon" width="26" height="26" viewBox="0 0 24 24"><use href="#i-search"></use></svg></div>
+              <h3>没有找到相关的书</h3>
+              <p>换一个书名或作者试试看，或者清空筛选条件。</p>
+              <button type="button" class="btn btn-ghost" id="btnClearFilter">清空筛选</button>
+            </div>
+
+            <div id="emptyState" class="empty-state hidden">
+              <div class="empty-art" aria-hidden="true">
+                <span class="empty-sun"></span>
+                <span class="empty-book b1"></span>
+                <span class="empty-book b2"></span>
+                <span class="empty-book b3"></span>
+                <svg class="empty-spark s1" width="14" height="14" viewBox="0 0 24 24"><path d="M12 2c.7 5.6 4.4 9.3 10 10-5.6.7-9.3 4.4-10 10-.7-5.6-4.4-9.3-10-10 5.6-.7 9.3-4.4 10-10Z" fill="currentColor"/></svg>
+                <svg class="empty-spark s2" width="9" height="9" viewBox="0 0 24 24"><path d="M12 2c.7 5.6 4.4 9.3 10 10-5.6.7-9.3 4.4-10 10-.7-5.6-4.4-9.3-10-10 5.6-.7 9.3-4.4 10-10Z" fill="currentColor"/></svg>
+              </div>
+              <h3>书架还是空的</h3>
+              <p>把电脑里的 TXT 小说放进来，<br>从第一章开始，慢慢读。</p>
+              <button type="button" class="btn btn-primary" data-action="import">
+                <span class="btn-ico"><svg class="icon" width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-import"></use></svg></span>
+                <span class="btn-label">导入第一本书</span>
+              </button>
+              <p class="empty-hint">也可以直接把 .txt 文件拖到这个窗口里</p>
+            </div>
+          </section>
+
+          <footer class="shelf-footer">
+            <span>墨阅 MoYue</span>
+            <span class="foot-sep"></span>
+            <span>本地阅读，安静长久</span>
+            <span class="foot-sep"></span>
+            <span>支持 UTF-8 / GBK / Big5 编码</span>
+            <span class="foot-version" id="footVersion"></span>
+          </footer>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================================================== -->
+    <!-- Reader view                                                     -->
+    <!-- ============================================================== -->
+    <section id="readerView" class="view reader-view" data-mode="paged" aria-label="阅读" aria-hidden="true">
+      <div class="reader-topbar">
+        <div class="rt-group rt-left">
+          <button class="rt-btn" id="btnOpenToc" type="button" title="目录与书签">
+            <svg class="icon" width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-toc"></use></svg><span>目录</span>
+          </button>
+          <button class="rt-btn" id="btnOpenSearch" type="button" title="搜索全书 (Ctrl+F)">
+            <svg class="icon" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"></use></svg><span>搜索</span>
+          </button>
+        </div>
+        <div class="rt-center"><span id="rtBookMeta"></span></div>
+        <div class="rt-group rt-right">
+          <button class="rt-btn rt-bookmark-btn" id="btnBookmark" type="button" title="添加 / 移除书签 (Ctrl+B)">
+            <span class="bm-ico"><svg class="icon" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-bookmark"></use></svg></span><span id="bmLabel">书签</span>
+          </button>
+          <button class="rt-btn" id="btnOpenSettings" type="button" title="阅读设置">
+            <svg class="icon" width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-settings"></use></svg><span>设置</span>
+          </button>
+        </div>
+      </div>
+
+      <div class="reader-main">
+        <div class="reader-frame" id="readerFrame">
+          <div class="reader-running-head">
+            <span class="run-book" id="runBook"></span>
+            <span class="run-chapter" id="runChapter"></span>
+          </div>
+          <div class="reader-stage" id="readerStage">
+            <div class="page-viewport" id="pageViewport">
+              <div class="page-track" id="pageTrack"></div>
+            </div>
+            <div class="scroll-viewport" id="scrollViewport" tabindex="-1">
+              <div class="scroll-content" id="scrollContent"></div>
+            </div>
+            <div class="page-edge-hint left" aria-hidden="true">
+              <svg class="icon" width="22" height="22" viewBox="0 0 24 24"><use href="#i-chevron-left"></use></svg>
+            </div>
+            <div class="page-edge-hint right" aria-hidden="true">
+              <svg class="icon" width="22" height="22" viewBox="0 0 24 24"><use href="#i-chevron-right"></use></svg>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="reader-bottombar" id="readerBottombar">
+        <div class="slider-tip" id="sliderTip"></div>
+        <div class="reader-capsule" id="readerCapsule">
+          <button class="cap-btn cap-chapter" id="btnPrevChapter" type="button" title="上一章">
+            <svg class="icon" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chevrons-left"></use></svg><span>上一章</span>
+          </button>
+          <span class="cap-sep cap-page-only" aria-hidden="true"></span>
+          <button class="cap-btn cap-page cap-page-only" id="btnPrevPage" type="button" title="上一页 (← ↑ / PageUp / 滚轮向上)" aria-label="上一页">
+            <svg class="icon" width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chevron-left"></use></svg>
+          </button>
+          <div class="cap-status cap-page-only"><span id="pageStatus">1 / 1</span></div>
+          <button class="cap-btn cap-page cap-page-only" id="btnNextPage" type="button" title="下一页 (→ ↓ / PageDown / 空格 / 滚轮向下)" aria-label="下一页">
+            <svg class="icon" width="17" height="17" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chevron-right"></use></svg>
+          </button>
+          <div class="cap-status cap-scroll-only"><span id="scrollStatus">本章 0%</span></div>
+          <span class="cap-sep cap-page-only" aria-hidden="true"></span>
+          <button class="cap-btn cap-chapter" id="btnNextChapter" type="button" title="下一章">
+            <span>下一章</span><svg class="icon" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-chevrons-right"></use></svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="reader-loading hidden" id="readerLoading">
+        <div class="loading-card">
+          <span class="spinner"><svg class="icon" width="28" height="28" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-loader"></use></svg></span>
+          <p id="loadingText">正在翻开书页…</p>
+        </div>
+      </div>
+
+      <div class="overall-track" aria-hidden="true"><span id="overallFill"></span></div>
+      <input type="range" id="overallSlider" class="overall-slider" min="0" max="1000" step="1" value="0" aria-label="全书阅读进度">
+    </section>
+  </main>
+
+  <!-- ================================================================ -->
+  <!-- Drawers (reader)                                                  -->
+  <!-- ================================================================ -->
+  <div class="drawer-backdrop" id="drawerBackdrop"></div>
+
+  <aside class="drawer drawer-left" id="tocDrawer" aria-hidden="true" aria-label="目录与书签">
+    <div class="drawer-head">
+      <div>
+        <p class="drawer-eyebrow">CONTENTS</p>
+        <h2>目录</h2>
+      </div>
+      <button class="icon-btn" type="button" data-close-drawer aria-label="关闭目录">
+        <svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-x"></use></svg>
+      </button>
+    </div>
+    <div class="drawer-tabs" role="tablist">
+      <button class="dtab active" id="tabChapters" data-tab="chapters" type="button" role="tab" aria-selected="true">目录 <span class="tab-count" id="tocCount">0</span></button>
+      <button class="dtab" id="tabBookmarks" data-tab="bookmarks" type="button" role="tab" aria-selected="false">书签 <span class="tab-count" id="bmCount">0</span></button>
+    </div>
+    <div class="toc-pane" id="tocPane">
+      <label class="toc-filter" for="tocFilter">
+        <svg class="icon" width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"></use></svg>
+        <input id="tocFilter" type="text" placeholder="在目录中查找章节" autocomplete="off" spellcheck="false">
+      </label>
+      <div class="toc-list" id="tocList"></div>
+    </div>
+    <div class="bookmark-pane hidden" id="bookmarkPane">
+      <div class="bookmark-list" id="bookmarkList"></div>
+    </div>
+  </aside>
+
+  <aside class="drawer drawer-right" id="settingsDrawer" aria-hidden="true" aria-label="阅读设置">
+    <div class="drawer-head">
+      <div>
+        <p class="drawer-eyebrow">READING</p>
+        <h2>阅读设置</h2>
+      </div>
+      <button class="icon-btn" type="button" data-close-drawer aria-label="关闭设置">
+        <svg class="icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-x"></use></svg>
+      </button>
+    </div>
+    <div class="settings-scroll">
+      <section class="set-section">
+        <div class="set-title-row"><h3>主题</h3><span class="set-value" id="themeName">羊皮纸</span></div>
+        <div class="theme-grid" id="themeGrid"></div>
+      </section>
+
+      <section class="set-section">
+        <div class="set-title-row"><h3>字体</h3></div>
+        <div class="font-grid" id="fontGrid"></div>
+      </section>
+
+      <section class="set-section">
+        <div class="set-title-row"><h3>字号</h3><span class="set-value"><span id="fontSizeVal">20</span> px</span></div>
+        <div class="stepper-row">
+          <button class="round-btn" id="fontMinus" type="button" aria-label="减小字号">
+            <svg class="icon" width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-minus"></use></svg>
+          </button>
+          <input type="range" id="fontSizeRange" class="moyue-range" min="14" max="32" step="1" value="20" aria-label="字号">
+          <button class="round-btn" id="fontPlus" type="button" aria-label="增大字号">
+            <svg class="icon" width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-plus"></use></svg>
+          </button>
+        </div>
+      </section>
+
+      <section class="set-section">
+        <div class="set-title-row"><h3>行距</h3><span class="set-value" id="lineHeightVal">1.9</span></div>
+        <input type="range" id="lineHeightRange" class="moyue-range range-full" min="1.4" max="2.4" step="0.05" value="1.9" aria-label="行距">
+        <div class="range-ticks"><span>紧凑</span><span>适中</span><span>宽松</span></div>
+      </section>
+
+      <section class="set-section">
+        <div class="set-title-row"><h3>版心宽度</h3><span class="set-value" id="widthVal">适中</span></div>
+        <div class="segmented" id="widthSeg">
+          <button type="button" data-width="640">窄</button>
+          <button type="button" data-width="760">适中</button>
+          <button type="button" data-width="900">宽</button>
+        </div>
+      </section>
+
+      <section class="set-section">
+        <div class="set-title-row"><h3>阅读方式</h3><span class="set-value" id="modeVal">翻页</span></div>
+        <div class="segmented" id="modeSeg">
+          <button type="button" data-mode="paged">翻页</button>
+          <button type="button" data-mode="scroll">滚动</button>
+        </div>
+      </section>
+
+      <section class="set-section set-inline">
+        <div>
+          <h3>段落缩进</h3>
+          <p class="set-hint">每段开头空两格，更接近纸书排版</p>
+        </div>
+        <button class="switch" id="indentSwitch" type="button" role="switch" aria-checked="true" aria-label="段落缩进"><span></span></button>
+      </section>
+
+      <section class="set-section">
+        <div class="set-title-row"><h3>文本编码</h3><span class="set-value" id="encodingBadge">UTF-8</span></div>
+        <div class="select-wrap">
+          <select id="encodingSelect" aria-label="文本编码"></select>
+        </div>
+        <p class="set-hint">若正文出现乱码，可切换编码重新解析全书，阅读进度会自动保留。</p>
+      </section>
+
+      <section class="shortcut-card">
+        <div class="shortcut-title">快捷键</div>
+        <div class="shortcut-grid">
+          <span><kbd>←</kbd><kbd>→</kbd> / 滚轮 翻页</span>
+          <span><kbd>Ctrl</kbd><kbd>F</kbd> 搜索</span>
+          <span><kbd>Ctrl</kbd><kbd>B</kbd> 书签</span>
+          <span><kbd>Esc</kbd> 关闭 / 返回</span>
+        </div>
+      </section>
+
+      <button class="btn btn-ghost btn-reset" id="btnResetSettings" type="button">
+        <svg class="icon" width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-reset"></use></svg>
+        恢复默认设置
+      </button>
+    </div>
+  </aside>
+
+  <!-- ================================================================ -->
+  <!-- Modals                                                            -->
+  <!-- ================================================================ -->
+  <div class="modal-layer hidden" id="searchModal" role="dialog" aria-modal="true" aria-label="搜索全书">
+    <div class="search-panel">
+      <div class="search-head">
+        <span class="search-head-ico"><svg class="icon" width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-search"></use></svg></span>
+        <input id="searchInput" type="text" placeholder="搜索全书内容或章节名…" autocomplete="off" spellcheck="false">
+        <button class="icon-btn" id="searchClearInput" type="button" aria-label="清空搜索">
+          <svg class="icon" width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-x"></use></svg>
+        </button>
+        <button class="key-btn" id="searchCloseBtn" type="button">Esc</button>
+      </div>
+      <div class="search-meta" id="searchMeta"></div>
+      <div class="search-results" id="searchResults"></div>
+      <div class="search-foot">
+        <span class="search-hints"><kbd>↑</kbd><kbd>↓</kbd> 选择&nbsp;&nbsp;<kbd>Enter</kbd> 跳转&nbsp;&nbsp;<kbd>Esc</kbd> 关闭</span>
+        <button class="link-btn hidden" id="btnClearHighlight" type="button">清除文中高亮</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-layer hidden" id="confirmModal" role="dialog" aria-modal="true" aria-labelledby="confirmTitle">
+    <div class="confirm-card">
+      <div class="confirm-icon" aria-hidden="true"><svg class="icon" width="22" height="22" viewBox="0 0 24 24"><use href="#i-trash"></use></svg></div>
+      <h3 id="confirmTitle">移除这本书？</h3>
+      <p id="confirmText"></p>
+      <div class="confirm-actions">
+        <button class="btn btn-ghost" id="confirmCancel" type="button">取消</button>
+        <button class="btn btn-danger" id="confirmOk" type="button">移除</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Popover menu + toast + drop overlay -->
+  <div id="popoverRoot"></div>
+  <div id="toastRoot" class="toast-root" aria-live="polite"></div>
+
+  <div class="drop-overlay hidden" id="dropOverlay" aria-hidden="true">
+    <div class="drop-card">
+      <div class="drop-ico"><svg class="icon" width="28" height="28" viewBox="0 0 24 24"><use href="#i-import"></use></svg></div>
+      <h3>松开鼠标，放进书架</h3>
+      <p>支持一次拖入多个 .txt 文件<br>自动识别 UTF-8 / GBK / Big5 等编码</p>
+    </div>
+  </div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

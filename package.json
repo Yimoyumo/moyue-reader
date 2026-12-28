@@ -1,0 +1,24 @@
+{
+  "name": "moyue-reader",
+  "productName": "墨阅",
+  "version": "1.0.0",
+  "description": "墨阅 · 安静好用的桌面 TXT 小说阅读器",
+  "main": "src/main/main.cjs",
+  "type": "module",
+  "author": "MoYue",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "start:no-sandbox": "electron . --no-sandbox",
+    "test": "node tests/unit.test.js && node tests/e2e.test.js",
+    "test:unit": "node tests/unit.test.js",
+    "test:e2e": "node tests/e2e.test.js",
+    "test:regression": "node tests/regression.test.js",
+    "build:linux": "node scripts/build-linux.mjs"
+  },
+  "devDependencies": {
+    "@electron/asar": "^4.3.4",
+    "electron": "^45.8.2",
+    "playwright-core": "^1.66.1"
+  }
+}

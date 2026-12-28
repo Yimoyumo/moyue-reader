@@ -1,0 +1,141 @@
+# 墨阅 · MoYue Reader
+
+安静好用的电脑端 TXT 小说阅读器。本地运行、不联网，自动整理章节，把喜欢的文字收进一方干净的角落。
+
+## 功能
+
+- **书架**：导入按钮、批量导入、拖放 TXT 到窗口；支持搜索、排序、置顶、从头开始、移除
+- **自动解析**：书名、作者、章节标题；自动过滤卷首广告并提取简介；没有章节标题的长文会自动分节
+- **编码识别**：自动识别 UTF-8、GB18030 / GBK、Big5、UTF-16 LE / BE；乱码时可在设置中手动切换，阅读位置保持不变
+- **两种阅读方式**
+  - **翻页**：左右分栏翻页；支持鼠标滚轮上下滚动翻页、`↑` `↓` `←` `→`、`PageUp` `PageDown`、空格、点击页面两侧或底栏按钮
+  - **滚动**：连续上下滚动阅读
+- **目录与书签**：目录筛选、长目录分批加载；书签记录章节、页码位置与摘录
+- **全文搜索**：搜索全书正文与章节名，高亮结果，回车跳转，可一键清除高亮
+- **阅读设置**：5 套主题（羊皮纸 / 晨雾白 / 护眼绿 / 雾霭蓝 / 夜读）、3 种字体（宋体 / 黑体 / 楷体）、字号、行距、版心宽度、段落缩进
+- **持久化**：阅读进度、书签、阅读设置、窗口大小自动保存，下次打开接着读
+- **隐私**：不联网；导入的 TXT 会复制到应用本地书库，原文件不受影响
+
+## 安装与运行（Linux）
+
+发布包在 `dist/`：
+
+| 文件 | 说明 |
+| --- | --- |
+| `moyue-reader_1.0.0_amd64.deb` | Debian / Ubuntu 安装包，安装后从应用菜单启动「墨阅」 |
+| `moyue-reader-1.0.0-linux-x64.tar.gz` | 免安装绿色版：解压后运行 `./moyue-reader/moyue-reader` |
+| `moyue-reader/` | 已解压的绿色版目录，可直接运行 `./moyue-reader/moyue-reader` |
+
+```bash
+# Debian / Ubuntu
+sudo apt install ./dist/moyue-reader_1.0.0_amd64.deb
+
+# 或者免安装运行
+tar -xzf dist/moyue-reader-1.0.0-linux-x64.tar.gz
+./moyue-reader/moyue-reader
+```
+
+> 便携版通过 `moyue-reader` 启动脚本运行。脚本在系统未安装 SUID 沙箱时会自动附加 `--no-sandbox`，保证在没有 root 权限的机器上也能直接启动；`.deb` 安装后会自动配置 Chromium 沙箱并优先使用沙箱。
+
+## 快捷键
+
+| 操作 | 翻页模式 | 滚动模式 |
+| --- | --- | --- |
+| 上一页 / 下一页 | `←` `↑` / `→` `↓`、`PageUp` / `PageDown`、`Shift+空格` / `空格`、**鼠标滚轮上下**、点击页面左右两侧 | 鼠标滚轮、`↑` `↓`、`PageUp` `PageDown`、空格 |
+| 上一章 / 下一章 | `←` 到章首再往前、`→` 到章末再往后、底栏按钮 | `←` / `→`、底栏按钮、章末按钮 |
+| 章首 / 章末 | `Home` / `End` | `Home` / `End`（章首 / 章末） |
+| 目录 / 书签 | 右上角「目录」 | 同左 |
+| 搜索全书 | `Ctrl+F` | `Ctrl+F` |
+| 添加 / 移除当前位置书签 | `Ctrl+B` | `Ctrl+B` |
+| 放大 / 缩小字号 | `Ctrl+=` / `Ctrl+-` | 同左 |
+| 返回书架 | `Esc` 或标题栏「← 书架」 | 同左 |
+| 导入 TXT（书架） | `Ctrl+O`，或把文件拖进窗口 | — |
+
+## 数据保存位置
+
+- **Linux**：`~/.config/moyue-reader/`
+- **Windows**：`%APPDATA%\moyue-reader\`
+- **macOS**：`~/Library/Application Support/moyue-reader/`
+
+其中 `library/library.json` 保存书目、进度、书签与编码信息；`library/books/` 保存导入的 TXT 副本。删除某本书只会移除副本与记录，不会动你原来的 TXT 文件。
+
+设置通过 `MOYUE_DATA_DIR=/some/path` 环境变量可重定向到其他目录（测试时使用）。
+
+## 从源码运行
+
+需要 Node.js 20+（开发环境为 Node 26）和 npm。
+
+```bash
+npm install
+npm run start:no-sandbox   # 本机/容器开发环境；若系统已配置好沙箱，也可用 npm start
+```
+
+首次启动会自动在书架放入一本示例小说《云边书店》。
+
+### 测试
+
+```bash
+npm test                                      # 单元测试 + 完整端到端测试（24 个场景）
+npm run test:unit                             # 仅单元测试
+npm run test:e2e                              # 仅端到端测试
+node tests/regression.test.js "/path/to/任意小说.txt"   # 对真实 TXT 做完整回归（不改原文件）
+```
+
+端到端测试与真实小说回归测试会启动真实的 Electron 窗口，通过界面操作验证导入、编码、翻页、滚轮、目录、搜索、书签、设置与持久化。
+
+### 重新打包（Linux）
+
+```bash
+npm run build:linux
+```
+
+脚本会使用 `node_modules/electron/dist` 中已安装的 Electron 运行时，把 `src/`、示例书与生产 `package.json` 打进 `resources/app.asar`，生成：
+
+- `dist/moyue-reader_<version>_amd64.deb`
+- `dist/moyue-reader-<version>-linux-x64.tar.gz`
+- `dist/moyue-reader/`（解压后的运行目录）
+
+说明：为了让 Electron 二进制在 `npm install` 较慢的网络环境下也能顺利下载，安装 Electron 时可以设置镜像，例如：
+
+```bash
+ELECTRON_MIRROR="https://npmmirror.com/mirrors/electron/" npm install
+```
+
+## 项目结构
+
+```
+moyue-reader/
+├── package.json
+├── src/
+│   ├── main/main.cjs            # Electron 主进程：窗口、IPC、书库文件读写
+│   ├── preload/preload.cjs      # 安全桥接 window.api
+│   └── renderer/
+│       ├── index.html           # 界面结构 + SVG 图标
+│       ├── styles.css           # 全部样式与 5 套阅读主题
+│       └── js/
+│           ├── app.js           # 书架、导入、弹层、窗口/视图控制
+│           ├── reader.js        # 阅读器：分页、滚动、目录、搜索、书签、设置
+│           ├── parser.js        # 章节解析、简介提取、段落整理
+│           ├── encoding.js      # UTF-8 / GBK / Big5 / UTF-16 检测与解码
+│           ├── covers.js        # 程序化封面（8 套配色 × 6 种图案）
+│           ├── config.js        # 阅读设置与主题配置
+│           └── util.js          # 通用工具
+├── samples/sample-yunbian.txt   # 示例小说
+├── scripts/build-linux.mjs      # Linux 打包脚本（deb + tar.gz + 运行目录）
+└── tests/
+    ├── unit.test.js             # 解析、编码、位置换算、设置单测
+    ├── e2e.test.js              # 24 个端到端场景
+    ├── regression.test.js       # 任意真实 TXT 回归脚本
+    └── fixtures/                # GBK / Big5 测试文本
+```
+
+## 说明与限制
+
+- 仅支持 `.txt` 文本小说（UTF-8 / GBK / GB18030 / Big5 / UTF-16），单个文件上限 250 MB
+- 阅读方式以整章为单位加载；上万段的超长章节也能正常分页（实测 545 段、44 页流畅翻页与检索）
+- 当前打包脚本面向 Linux x64；`src/` 代码本身不依赖平台，Electron 工程可移植到 Windows / macOS 打包
+- 如果系统缺少中文字体，建议安装 `fonts-noto-cjk`（Debian / Ubuntu 包已列为推荐依赖），否则会回退到系统默认字体
+
+## License
+
+MIT
