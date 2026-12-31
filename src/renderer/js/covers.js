@@ -84,7 +84,18 @@ export function coverTheme(book) {
   return { palette, patternName, pattern: PATTERNS[patternName] };
 }
 
+export function coverImageUrl(bookId) {
+  return `moyue-asset://cover/${encodeURIComponent(String(bookId || ''))}`;
+}
+
 export function coverMarkup(book, extraClass = '') {
+  if (book?.format === 'epub' && book?.hasCover && book?.id) {
+    return `
+      <div class="book-cover cover-image ${extraClass}">
+        <img class="cover-img" src="${coverImageUrl(book.id)}" alt="${escapeHtml(book.title || '封面')}" draggable="false" loading="lazy">
+      </div>
+    `;
+  }
   const { palette, pattern } = coverTheme(book);
   const title = String(book?.title || '未命名');
   const author = String(book?.author || '佚名');

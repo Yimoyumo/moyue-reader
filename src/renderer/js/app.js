@@ -136,7 +136,7 @@ function updateSettings(patch) {
 async function changeEncoding(choice) {
   if (!reader.isOpen()) return;
   const book = state.books.find((b) => b.id === state.currentBookId);
-  if (!book || !currentRawBytes) return;
+  if (!book || book.format === 'epub' || !currentRawBytes) return;
   const anchored = encodingAnchor && encodingAnchor.key === reader.getPositionKey();
   const fraction = anchored ? encodingAnchor.fraction : reader.getPositionFraction();
   reader.setLoading(true, '正在重新解析文本…');
@@ -206,7 +206,7 @@ function heroMarkup(book) {
       <div class="hero-info">
         <div class="hero-eyebrow"><span class="hero-pulse"></span>${hasProgress ? '继续阅读 · KEEP READING' : '新书在架 · START READING'}</div>
         <h2 class="hero-title" title="${escapeHtml(title)}">${escapeHtml(title)}</h2>
-        <p class="hero-byline"><span>${escapeHtml(book.author || '佚名')} 著</span><i>·</i><span>${totalChapters} 章</span><i>·</i><span>${formatCount(book.charCount)}</span></p>
+        <p class="hero-byline"><span>${escapeHtml(book.author || '佚名')} 著</span><i>·</i><span>${totalChapters} 章</span><i>·</i><span>${formatCount(book.charCount)}</span>${book.format === 'epub' ? '<span class="book-format-badge">EPUB</span>' : ''}</p>
         <p class="hero-progress-text">${escapeHtml(statusLine)}</p>
         <div class="hero-progress"><span style="width:${finished ? 100 : pct}%"></span></div>
         <div class="hero-actions">
@@ -250,6 +250,7 @@ function bookCardMarkup(book) {
           <span class="book-pct ${pctClass}">${pctText}</span>
         </div>
         <p class="book-author" title="${escapeHtml(book.author || '佚名')}">${escapeHtml(book.author || '佚名')}</p>
+        ${book.format === 'epub' ? '<span class="book-format-badge card">EPUB</span>' : ''}
         <div class="book-progress"><span style="width:${finished ? 100 : pct}%"></span></div>
       </div>
     </article>`;
@@ -437,23 +438,44 @@ function setImporting(flag) {
     if (label && !btn.dataset.label) btn.dataset.label = label.textContent;
     btn.disabled = flag;
     btn.classList.toggle('is-loading', flag);
-    if (label) label.textContent = flag ? '正在导入…' : (btn.dataset.label || '导入 TXT');
+    if (label) label.textContent = flag ? '正在导入…' : (btn.dataset.label || '导入 TXT / EPUB');
   });
+}
+
+function payloadFormat(file) {
+  if (!file) return null;
+  if (file.format === 'epub' || file.format === 'txt') return file.format;
+  const name = String(file.name || file.path || '');
+  if (/\.epub$/i.test(name)) return 'epub';
+  if (/\.txt$/i.test(name)) return 'txt';
+  return null;
 }
 
 async function importPayloads(payloads) {
   if (state.importing) return;
-  const list = (payloads || []).filter((p) => p && p.path && /\.txt$/i.test(p.name || p.path));
+  const list = (payloads || []).filter((p) => p && p.path && payloadFormat(p));
   if (!list.length) {
-    toast('请选择 .txt 格式的文本小说', 'error');
+    toast('请选择 .txt 或 .epub 格式的小说', 'error');
     return;
   }
   setImporting(true);
   const imported = [];
   const errors = [];
   for (const file of list) {
-    const fileName = file.name || file.path.split(/[\\/]/).pop() || '未命名.txt';
+    const format = payloadFormat(file);
+    const fileName = file.name || file.path.split(/[\\/]/).pop() || (format === 'epub' ? '未命名.epub' : '未命名.txt');
     try {
+      if (format === 'epub') {
+        const record = await window.api.addBook({
+          sourcePath: file.path,
+          format: 'epub',
+          fileName,
+          size: file.size,
+        });
+        state.books.unshift(record);
+        imported.push(record);
+        continue;
+      }
       const bytes = toUint8Array(file.data);
       if (!bytes.length) throw new Error('文件是空的');
       const { text, encoding } = decodeBook(bytes, 'auto');
@@ -461,6 +483,7 @@ async function importPayloads(payloads) {
       if (!novel.totalChars) throw new Error('没有可阅读的文字内容');
       const record = await window.api.addBook({
         sourcePath: file.path,
+        format: 'txt',
         fileName,
         title: novel.title,
         author: novel.author,
@@ -499,7 +522,7 @@ async function importPayloads(payloads) {
 async function pickAndImport() {
   if (state.importing || state.opening) return;
   try {
-    const files = await window.api.openTxtDialog();
+    const files = await window.api.openBookDialog();
     if (files && files.length) await importPayloads(files);
   } catch (err) {
     toast(`打开文件选择框失败：${friendlyError(err)}`, 'error');
@@ -539,9 +562,9 @@ function initDrop() {
     }
     const files = Array.from(e.dataTransfer.files || []);
     const paths = files.map((f) => window.api.getPathForFile(f)).filter(Boolean);
-    const txtPaths = paths.filter((p) => /\.txt$/i.test(p));
-    if (!txtPaths.length) {
-      if (paths.length) toast('只支持导入 .txt 格式的文本小说', 'error');
+    const bookPaths = paths.filter((p) => /\.(txt|epub)$/i.test(p));
+    if (!bookPaths.length) {
+      if (paths.length) toast('只支持导入 .txt / .epub 格式的小说', 'error');
       return;
     }
     if (state.importing) {
@@ -549,7 +572,7 @@ function initDrop() {
       return;
     }
     try {
-      const payloads = await window.api.readFiles(txtPaths);
+      const payloads = await window.api.readFiles(bookPaths);
       await importPayloads(payloads);
     } catch (err) {
       toast(`读取拖入的文件失败：${friendlyError(err)}`, 'error');
@@ -591,18 +614,28 @@ async function openBook(id, { restart = false } = {}) {
   try {
     const res = await window.api.readBook(id);
     if (token !== state.openToken) return;
-    const bytes = toUint8Array(res.data);
-    if (!bytes.length) throw new Error('文件内容为空');
-    const choice = book.encodingAuto === false ? book.encoding : 'auto';
-    const { text, encoding } = decodeBook(bytes, choice);
-    const novel = parseNovel(text, book.fileName || `${book.title}.txt`);
-    if (!novel.totalChars) throw new Error('没有可阅读的文字内容');
-    currentRawBytes = bytes;
-
+    let novel;
     const patch = {};
-    if (encoding !== book.encoding) patch.encoding = encoding;
-    if (novel.chapters.length !== book.chapterCount) patch.chapterCount = novel.chapters.length;
-    if (novel.totalChars !== book.charCount) patch.charCount = novel.totalChars;
+    if (res.format === 'epub' || book.format === 'epub') {
+      if (!res.document || !Array.isArray(res.document.chapters) || !res.document.chapters.length) {
+        throw new Error('EPUB 中没有可阅读的正文内容');
+      }
+      currentRawBytes = null;
+      novel = res.document;
+      if (novel.chapters.length !== book.chapterCount) patch.chapterCount = novel.chapters.length;
+      if (novel.totalChars !== book.charCount) patch.charCount = novel.totalChars;
+    } else {
+      const bytes = toUint8Array(res.data);
+      if (!bytes.length) throw new Error('文件内容为空');
+      const choice = book.encodingAuto === false ? book.encoding : 'auto';
+      const { text, encoding } = decodeBook(bytes, choice);
+      novel = parseNovel(text, book.fileName || `${book.title}.txt`);
+      if (!novel.totalChars) throw new Error('没有可阅读的文字内容');
+      currentRawBytes = bytes;
+      if (encoding !== book.encoding) patch.encoding = encoding;
+      if (novel.chapters.length !== book.chapterCount) patch.chapterCount = novel.chapters.length;
+      if (novel.totalChars !== book.charCount) patch.charCount = novel.totalChars;
+    }
     if (Object.keys(patch).length) {
       Object.assign(book, patch);
       window.api.updateBook(id, patch).catch(() => {});

@@ -367,7 +367,10 @@ export function parseNovel(rawText, fileName = '未命名.txt') {
 /** Ensures per-chapter lowercase cache exists (used by Latin search). */
 export function getLowerCache(chapter) {
   if (!chapter.lower) {
-    chapter.lower = chapter.paragraphs.map((p) => p.toLowerCase());
+    const source = Array.isArray(chapter.blocks)
+      ? chapter.blocks.map((b) => (b && typeof b.text === 'string' ? b.text : ''))
+      : (chapter.paragraphs || []);
+    chapter.lower = source.map((p) => String(p).toLowerCase());
   }
   return chapter.lower;
 }

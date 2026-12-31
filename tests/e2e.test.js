@@ -968,6 +968,253 @@ const files = prepareFiles();
   });
 }
 
+// ===========================================================================
+// Part C — EPUB import, covers, TOC, blocks, search, bookmarks, persistence
+// ===========================================================================
+console.log('\nPart C · EPUB 支持');
+const dataC = path.join(TMP, 'dataC');
+const epubDir = path.join(__dirname, 'fixtures', 'epub');
+const epubFiles = {
+  epub3: path.join(epubDir, 'sample-epub3.epub'),
+  epub2: path.join(epubDir, 'sample-epub2.epub'),
+  long: path.join(epubDir, 'long-epub3.epub'),
+  drm: path.join(epubDir, 'drm.epub'),
+  fixed: path.join(epubDir, 'fixed-layout.epub'),
+};
+let savedEpub = null;
+let savedEpubBookId = null;
+let epubBookIds = {};
+
+{
+  let { app, page, cdp, errors } = await launchApp(dataC);
+  void cdp;
+
+  await step('EPUB 导入：拒绝 DRM / 固定版式，正常导入 3 本并生成封面与缓存', async () => {
+    await stubDialog(app, [epubFiles.drm, epubFiles.fixed]);
+    await page.click('.shelf-actions [data-action="import"]');
+    await page.waitForFunction(() => {
+      const t = document.querySelector('.toast');
+      return t && t.textContent.includes('导入失败');
+    }, null, { timeout: 15000 });
+    const errText = await page.locator('.toast').last().textContent();
+    assert.match(errText, /2 个文件导入失败/);
+    assert.match(errText, /DRM|加密|固定版式/);
+    await waitToastsGone(page, 7000);
+    assert.equal(await page.locator('.book-card').count(), 1, 'rejected EPUBs must not enter the shelf');
+
+    await stubDialog(app, [epubFiles.epub3, epubFiles.epub2, epubFiles.long]);
+    await page.click('.shelf-actions [data-action="import"]');
+    await page.waitForFunction(() => document.querySelectorAll('.book-card').length === 4, null, { timeout: 30000 });
+    await waitToastsGone(page, 7000);
+    const lib = await page.evaluate(() => window.api.libraryLoad());
+    const byTitle = Object.fromEntries(lib.books.map((b) => [b.title, b]));
+    for (const [title, hasCover, count] of [['星海拾遗', true, 3], ['旧卷余音', true, 3], ['长夜灯航', false, 3]]) {
+      const b = byTitle[title];
+      assert.ok(b, `missing imported book ${title}`);
+      assert.equal(b.format, 'epub');
+      assert.equal(b.hasCover, hasCover);
+      assert.equal(b.chapterCount, count);
+      assert.ok(b.charCount > 50);
+      assert.match(b.storedFile, /\.epub$/);
+      epubBookIds[title] = b.id;
+      const cacheDir = path.join(dataC, 'library', 'cache', b.id);
+      assert.ok(fs.existsSync(path.join(cacheDir, 'book.json')), 'parsed cache should exist');
+      assert.ok(fs.existsSync(path.join(dataC, 'library', 'books', b.storedFile)), 'original EPUB copy should exist');
+      if (hasCover) assert.ok(fs.existsSync(path.join(cacheDir, `cover.${title === '旧卷余音' ? 'jpg' : 'png'}`)));
+    }
+    for (const f of [epubFiles.epub3, epubFiles.epub2, epubFiles.long]) {
+      assert.ok(fs.existsSync(f), 'source EPUB fixture must stay untouched');
+    }
+    assert.equal(fs.readdirSync(path.join(dataC, 'library', 'books')).length, 4, 'failed DRM/fixed-layout imports must not leave copies behind');
+    assert.equal(fs.readdirSync(path.join(dataC, 'library', 'cache')).length, 3);
+  });
+
+  await step('EPUB 书架：封面图片加载、格式标识与无封面回退', async () => {
+    await page.waitForFunction(() => {
+      const imgs = Array.from(document.querySelectorAll('#bookGrid .cover-image .cover-img'));
+      return imgs.length === 2 && imgs.every((img) => img.complete && img.naturalWidth === 120);
+    }, null, { timeout: 10000 });
+    assert.equal(await page.locator('#bookGrid .book-format-badge.card').count(), 3);
+    assert.equal(await page.locator('#bookGrid .book-cover.cover-image').count(), 2);
+    const longCard = page.locator('.book-card', { hasText: '长夜灯航' }).first();
+    assert.equal(await longCard.locator('.book-cover.cover-image').count(), 0, 'EPUB without cover falls back to procedural cover');
+    assert.equal(await longCard.locator('.book-cover').count(), 1);
+  });
+
+  await step('EPUB3 阅读：分块排版、内嵌插图加载、目录与编码设置隐藏', async () => {
+    await openBookByTitle(page, '星海拾遗');
+    let st = await readerState(page);
+    assert.equal(st.chapter, '第一章 启航');
+    assert.match(st.meta, /^第 1 \/ 3 章/);
+    assert.match(st.status, /^1 \/ \d+$/);
+    assert.equal(await page.locator('.chapter-content .para').count(), 2);
+    assert.equal(await page.locator('.chapter-content script').count(), 0);
+    assert.equal(await page.locator('.chapter-content .block-img').count(), 1);
+    await page.waitForFunction(() => {
+      const img = document.querySelector('.chapter-content .block-img');
+      return img && img.complete && img.naturalWidth === 160 && img.naturalHeight === 100;
+    }, null, { timeout: 10000 });
+    assert.match(await page.locator('.chapter-content .block-img').getAttribute('src'), /^moyue-asset:\/\/asset\//);
+    assert.match(await page.locator('.chapter-content').textContent(), /海风从码头吹来/);
+
+    await page.click('#btnOpenToc');
+    await page.waitForTimeout(380);
+    assert.deepEqual(await page.locator('.toc-item .toc-name').allTextContents(), ['第一章 启航', '第二章 风浪', '第三章 归港']);
+    await page.locator('.toc-item').nth(1).click();
+    await page.waitForTimeout(550);
+    st = await readerState(page);
+    assert.equal(st.chapter, '第二章 风浪');
+    assert.equal(await page.locator('.chapter-content .block-quote').count(), 1);
+    assert.match(await page.locator('.chapter-content .block-quote').textContent(), /别怕/);
+    assert.equal(await page.locator('.chapter-content .block-img').count(), 0, 'remote images must be dropped');
+    assert.match(await page.locator('.chapter-content').textContent(), /岸上的旧书店/);
+    assert.equal(await page.locator('.chapter-content script').count(), 0);
+
+    await page.click('#btnOpenSettings');
+    await page.waitForTimeout(350);
+    assert.equal(await page.locator('#encodingSection').evaluate((el) => el.classList.contains('hidden')), true);
+    await page.click('#btnOpenSettings');
+    await page.waitForTimeout(300);
+  });
+
+  await step('EPUB 搜索高亮与书签', async () => {
+    await openSearchByShortcut(page);
+    await page.keyboard.type('灯塔');
+    await page.waitForFunction(() => document.querySelectorAll('.search-result').length > 0, null, { timeout: 10000 });
+    assert.equal(await page.locator('#searchMeta').textContent(), '共找到 1 处匹配');
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(650);
+    const st = await readerState(page);
+    assert.equal(st.chapter, '第二章 风浪');
+    assert.equal(st.currentMarks, 1);
+    const visible = await page.evaluate(() => {
+      const m = document.querySelector('mark.current');
+      if (!m) return false;
+      const r = m.getBoundingClientRect();
+      const vp = document.querySelector('#pageViewport').getBoundingClientRect();
+      return r.left >= vp.left - 2 && r.right <= vp.right + 2 && r.top >= vp.top - 2 && r.bottom <= vp.bottom + 2;
+    });
+    assert.equal(visible, true);
+    await page.keyboard.press('Control+b');
+    await page.waitForTimeout(250);
+    assert.equal(await page.locator('#bmLabel').textContent(), '已加书签');
+    assert.equal(await page.locator('#bmCount').textContent(), '1');
+    savedEpubBookId = epubBookIds['星海拾遗'];
+  });
+
+  await step('EPUB 长篇：分页、滚轮与方向键翻页、搜索跳页、滚动模式', async () => {
+    await page.click('#btnBackShelf');
+    await waitShelf(page);
+    await openBookByTitle(page, '长夜灯航');
+    let st = await readerState(page);
+    assert.equal(st.chapter, '第一章 夜航');
+    assert.match(st.status, /^1 \/ \d+$/);
+    const totalPages = Number(st.status.split('/')[1].trim());
+    assert.ok(totalPages >= 2, `long EPUB chapter should paginate, got ${totalPages}`);
+    const box = await page.locator('#pageViewport').boundingBox();
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.wheel(0, 120);
+    await page.waitForTimeout(550);
+    assert.equal((await readerState(page)).status, `2 / ${totalPages}`);
+    await page.keyboard.press('ArrowLeft');
+    await page.waitForTimeout(500);
+    assert.equal((await readerState(page)).status, `1 / ${totalPages}`);
+    await page.keyboard.press('End');
+    await page.waitForTimeout(400);
+    assert.equal((await readerState(page)).status, `${totalPages} / ${totalPages}`);
+    await page.keyboard.press('Home');
+    await page.waitForTimeout(400);
+    assert.equal((await readerState(page)).status, `1 / ${totalPages}`);
+
+    // Toggle scroll mode and back.
+    await page.click('#btnOpenSettings');
+    await page.waitForTimeout(320);
+    await page.click('#modeSeg [data-mode="scroll"]');
+    await page.waitForTimeout(500);
+    assert.equal((await readerState(page)).mode, 'scroll');
+    await page.click('#btnOpenSettings');
+    await page.waitForTimeout(350);
+    const sbox = await page.locator('#scrollViewport').boundingBox();
+    await page.mouse.move(sbox.x + sbox.width / 2, sbox.y + sbox.height / 2);
+    await page.mouse.wheel(0, 160);
+    await page.waitForTimeout(450);
+    assert.ok((await readerState(page)).scrollTop > 40, 'scroll mode should scroll EPUB blocks');
+    await page.click('#btnOpenSettings');
+    await page.waitForTimeout(320);
+    await page.click('#modeSeg [data-mode="paged"]');
+    await page.waitForTimeout(500);
+    assert.equal((await readerState(page)).mode, 'paged');
+
+    await openSearchByShortcut(page);
+    await page.keyboard.type('第七码头');
+    await page.waitForFunction(() => document.querySelectorAll('.search-result').length > 0, null, { timeout: 15000 });
+    assert.equal(await page.locator('#searchMeta').textContent(), '共找到 1 处匹配');
+    await page.keyboard.press('Enter');
+    await page.waitForTimeout(700);
+    st = await readerState(page);
+    assert.equal(st.chapter, '第二章 灯影');
+    assert.equal(st.currentMarks, 1);
+    assert.notEqual(st.status, `1 / ${st.status.split('/')[1].trim()}`, 'jump should land on the page containing the hit');
+    const hitVisible = await page.evaluate(() => {
+      const m = document.querySelector('mark.current');
+      if (!m) return false;
+      const r = m.getBoundingClientRect();
+      const vp = document.querySelector('#pageViewport').getBoundingClientRect();
+      return r.left >= vp.left - 2 && r.right <= vp.right + 2 && r.top >= vp.top - 2 && r.bottom <= vp.bottom + 2;
+    });
+    assert.equal(hitVisible, true);
+    await page.keyboard.press('Control+b');
+    await page.waitForTimeout(260);
+    assert.equal(await page.locator('#bmCount').textContent(), '1');
+    savedEpub = { chapter: st.chapter, status: st.status, meta: st.meta };
+  });
+
+  await step('EPUB 重启持久化与移除清理缓存', async () => {
+    assert.deepEqual(errors, []);
+    await page.click('#btnBackShelf');
+    await waitShelf(page);
+    await app.close();
+    void page;
+
+    // Simulate a missing cache: the EPUB should be reparsed transparently on open.
+    const longId = epubBookIds['长夜灯航'];
+    fs.rmSync(path.join(dataC, 'library', 'cache', longId), { recursive: true, force: true });
+
+    ({ app, page, cdp, errors } = await launchApp(dataC));
+    void cdp;
+    assert.equal(await page.locator('.book-card').count(), 4);
+    await openBookByTitle(page, '长夜灯航');
+    const st = await readerState(page);
+    assert.equal(st.chapter, savedEpub.chapter);
+    assert.equal(st.status, savedEpub.status);
+    assert.equal(st.meta, savedEpub.meta);
+    assert.ok(fs.existsSync(path.join(dataC, 'library', 'cache', longId, 'book.json')), 'missing EPUB cache should be rebuilt on open');
+    assert.equal(await page.locator('#bmCount').textContent(), '1');
+    await page.click('#btnBackShelf');
+    await waitShelf(page);
+
+    // Open the EPUB3 book again to verify its bookmark survived too.
+    await openBookByTitle(page, '星海拾遗');
+    assert.equal(await page.locator('#bmCount').textContent(), '1');
+    await page.click('#btnBackShelf');
+    await waitShelf(page);
+
+    const card = page.locator('.book-card', { hasText: '星海拾遗' }).first();
+    await openCardMenu(page, card);
+    await page.locator('.popover-menu [data-menu-action="remove"]').click();
+    await page.waitForSelector('#confirmModal:not(.hidden)', { timeout: 4000 });
+    await page.click('#confirmOk');
+    await page.waitForFunction(() => document.querySelectorAll('.book-card').length === 3, null, { timeout: 6000 });
+    await page.waitForTimeout(350);
+    assert.equal(fs.existsSync(epubFiles.epub3), true, 'original EPUB fixture must stay untouched');
+    const lib = await page.evaluate(() => window.api.libraryLoad());
+    assert.equal(lib.books.some((b) => b.title === '星海拾遗'), false);
+    assert.equal(fs.existsSync(path.join(dataC, 'library', 'cache', savedEpubBookId)), false, 'EPUB cache should be removed');
+    assert.deepEqual(errors, []);
+    await app.close();
+  });
+}
+
 // ---------------------------------------------------------------------------
 // Cleanup & summary
 // ---------------------------------------------------------------------------

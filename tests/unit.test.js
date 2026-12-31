@@ -1,23 +1,30 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import {
-  buildParagraphsFromLines, extractBookInfo, fractionAt, locateFraction,
+  buildParagraphsFromLines, extractBookInfo, fractionAt, getLowerCache, locateFraction,
   matchHeadingLine, parseNovel,
 } from '../src/renderer/js/parser.js';
+import { ensureBlockNovel } from '../src/renderer/js/book-model.js';
 import { decodeBook, detectEncoding, encodingLabel, normalizeEncoding, toUint8Array } from '../src/renderer/js/encoding.js';
 import { countChars, formatCount } from '../src/renderer/js/util.js';
 import { DEFAULT_SETTINGS, normalizeSettings } from '../src/renderer/js/config.js';
 
+const require = createRequire(import.meta.url);
+const { parseEpub, EPUB_PARSER_VERSION } = require('../src/main/books/epub.cjs');
+const { xhtmlToBlocks, cleanText } = require('../src/main/books/html.cjs');
+
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(__dirname, '..');
+const EPUB_FIXTURES = path.join(__dirname, 'fixtures', 'epub');
 
 let passed = 0;
 let failed = 0;
-function test(name, fn) {
+async function test(name, fn) {
   try {
-    fn();
+    await fn();
     passed += 1;
     console.log(`  \x1b[32m✓\x1b[0m ${name}`);
   } catch (err) {
@@ -32,7 +39,7 @@ const BIG5_B64 = 'oW2u/MPkqrq/T7bwoW4Kp0CqzKFHs6+rQwoKssSkQLO5IMP6sF+quq7JrdQKCq
 
 console.log('\nParser');
 
-test('sample book is parsed into 6 clean chapters', () => {
+await test('sample book is parsed into 6 clean chapters', () => {
   const text = fs.readFileSync(path.join(root, 'samples/sample-yunbian.txt'), 'utf8');
   const novel = parseNovel(text, '云边书店.txt');
   assert.equal(novel.title, '云边书店');
@@ -45,7 +52,7 @@ test('sample book is parsed into 6 clean chapters', () => {
   assert.equal(novel.hasHeadingChapters, true);
 });
 
-test('Windows CRLF text with UTF-16LE BOM (Notepad style) decodes and parses cleanly', () => {
+await test('Windows CRLF text with UTF-16LE BOM (Notepad style) decodes and parses cleanly', () => {
   const raw = [
     '《记事本小说》',
     '作者：测试',
@@ -70,7 +77,7 @@ test('Windows CRLF text with UTF-16LE BOM (Notepad style) decodes and parses cle
   assert.deepEqual(novel.chapters[1].paragraphs, ['这是第三段。']);
 });
 
-test('chapter headings with commas, stops and exclamation marks are recognised', () => {
+await test('chapter headings with commas, stops and exclamation marks are recognised', () => {
   assert.equal(matchHeadingLine('第五章 有枕头了，就该睡觉了'), '第五章 有枕头了，就该睡觉了');
   assert.equal(matchHeadingLine('第十六章 听我说话啊！'), '第十六章 听我说话啊！');
   assert.equal(matchHeadingLine('第三百四十五章 再等等我。'), '第三百四十五章 再等等我。');
@@ -80,14 +87,14 @@ test('chapter headings with commas, stops and exclamation marks are recognised',
   assert.equal(matchHeadingLine('第一条 总则'), null);
 });
 
-test('sentence-like lines are not mistaken for headings', () => {
+await test('sentence-like lines are not mistaken for headings', () => {
   assert.equal(matchHeadingLine('第一章的内容很长'), null);
   assert.equal(matchHeadingLine('第一节下课，被老师叫醒之后大家反而更精神了。'), null);
   assert.equal(matchHeadingLine('他说第一章 很好看。'), null);
   assert.equal(matchHeadingLine('第一章：'), null);
 });
 
-test('book metadata extraction handles common filename patterns', () => {
+await test('book metadata extraction handles common filename patterns', () => {
   const a = extractBookInfo('《诡秘之主》作者：爱潜水的乌贼.txt');
   assert.deepEqual(a, { title: '诡秘之主', author: '爱潜水的乌贼' });
 
@@ -104,7 +111,7 @@ test('book metadata extraction handles common filename patterns', () => {
   assert.equal(d.author, '张三');
 });
 
-test('synopsis/promo preamble becomes a clean 简介 chapter', () => {
+await test('synopsis/promo preamble becomes a clean 简介 chapter', () => {
   const text = [
     '————————————————————',
     '更多免费资源《关注公众号：某某小说》获取',
@@ -129,19 +136,19 @@ test('synopsis/promo preamble becomes a clean 简介 chapter', () => {
   assert.ok(!novel.chapters[0].paragraphs.join('').includes('公众号'));
 });
 
-test('table-of-contents headings without body are dropped', () => {
+await test('table-of-contents headings without body are dropped', () => {
   const text = '目录\n第一章 开始\n第二章 继续\n\n第一章 开始\n　　正文一。\n第二章 继续\n　　正文二。\n';
   const novel = parseNovel(text, '目录测试.txt');
   assert.deepEqual(novel.chapters.map((c) => c.title), ['第一章 开始', '第二章 继续']);
 });
 
-test('a standalone volume heading does not swallow chapter one', () => {
+await test('a standalone volume heading does not swallow chapter one', () => {
   const text = '第一卷\n第一章 初遇\n　　正文一。\n第二章 再见\n　　正文二。\n';
   const novel = parseNovel(text, 'x.txt');
   assert.deepEqual(novel.chapters.map((c) => c.title), ['第一章 初遇', '第二章 再见']);
 });
 
-test('books without headings are split into readable chunks', () => {
+await test('books without headings are split into readable chunks', () => {
   const para = '这是一个没有章节标题的长篇故事段落，用来测试自动分节是否可靠。';
   const paragraphs = Array.from({ length: 260 }, (_, i) => `第${i + 1}段。${para}`).join('\n\n');
   const novel = parseNovel(paragraphs, '无标题长文.txt');
@@ -151,14 +158,14 @@ test('books without headings are split into readable chunks', () => {
   assert.ok(novel.chapters.every((c) => c.paragraphs.length > 0));
 });
 
-test('very short heading-less text becomes a single 正文 chapter', () => {
+await test('very short heading-less text becomes a single 正文 chapter', () => {
   const novel = parseNovel('　　短篇故事，只有一段。\n', '短篇.txt');
   assert.equal(novel.chapters.length, 1);
   assert.equal(novel.chapters[0].title, '正文');
   assert.equal(novel.chapters[0].paragraphs[0], '短篇故事，只有一段。');
 });
 
-test('indented layout merges hard-wrapped continuation lines', () => {
+await test('indented layout merges hard-wrapped continuation lines', () => {
   const paras = buildParagraphsFromLines([
     '　　第一段第一行，',
     '没有缩进的续行。',
@@ -168,12 +175,12 @@ test('indented layout merges hard-wrapped continuation lines', () => {
   assert.deepEqual(paras, ['第一段第一行，没有缩进的续行。', '第二段从这里开始。继续第二段。']);
 });
 
-test('blank-line separated layout keeps one paragraph per line', () => {
+await test('blank-line separated layout keeps one paragraph per line', () => {
   const paras = buildParagraphsFromLines(['第一段。', '', '第二段。', '', '第三段。']);
   assert.deepEqual(paras, ['第一段。', '第二段。', '第三段。']);
 });
 
-test('hard-wrapped text without indentation or blank lines is merged by sentence', () => {
+await test('hard-wrapped text without indentation or blank lines is merged by sentence', () => {
   const paras = buildParagraphsFromLines([
     '春日的风从山谷里吹来带着一点潮湿的凉意和青草',
     '的香气，程远背着旧书包沿着铁轨一直往北走。',
@@ -187,7 +194,7 @@ test('hard-wrapped text without indentation or blank lines is merged by sentence
   assert.ok(paras[1].endsWith('鸣笛。'));
 });
 
-test('locateFraction and fractionAt map positions consistently', () => {
+await test('locateFraction and fractionAt map positions consistently', () => {
   const text = fs.readFileSync(path.join(root, 'samples/sample-yunbian.txt'), 'utf8');
   const novel = parseNovel(text, '云边书店.txt');
   for (const f of [0, 0.1, 0.35, 0.5, 0.77, 0.999]) {
@@ -211,7 +218,7 @@ test('locateFraction and fractionAt map positions consistently', () => {
   }
 });
 
-test('character counting and formatting', () => {
+await test('character counting and formatting', () => {
   assert.equal(countChars('你好， 世界！\n'), 6);
   assert.equal(formatCount(5615), '5,615 字');
   assert.equal(formatCount(1165683), '117 万字');
@@ -220,7 +227,7 @@ test('character counting and formatting', () => {
 
 console.log('\nEncoding');
 
-test('UTF-8 with and without BOM decodes cleanly', () => {
+await test('UTF-8 with and without BOM decodes cleanly', () => {
   const raw = fs.readFileSync(path.join(root, 'samples/sample-yunbian.txt'));
   const withBom = new Uint8Array(Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), raw]));
   assert.equal(detectEncoding(withBom), 'utf-8');
@@ -229,7 +236,7 @@ test('UTF-8 with and without BOM decodes cleanly', () => {
   assert.equal(decodeBook(raw, 'auto').text.includes('\r'), false);
 });
 
-test('GBK file is detected and decoded as GB18030', () => {
+await test('GBK file is detected and decoded as GB18030', () => {
   const bytes = b64(GBK_B64);
   assert.equal(detectEncoding(bytes), 'gb18030');
   const decoded = decodeBook(bytes);
@@ -241,7 +248,7 @@ test('GBK file is detected and decoded as GB18030', () => {
   assert.equal(novel.chapters.length, 2);
 });
 
-test('Big5 file is detected and decoded as Big5', () => {
+await test('Big5 file is detected and decoded as Big5', () => {
   const bytes = b64(BIG5_B64);
   assert.equal(detectEncoding(bytes), 'big5');
   const decoded = decodeBook(bytes);
@@ -253,7 +260,7 @@ test('Big5 file is detected and decoded as Big5', () => {
   assert.equal(novel.chapters.length, 2);
 });
 
-test('UTF-16 LE / BE with BOM is detected', () => {
+await test('UTF-16 LE / BE with BOM is detected', () => {
   const text = '第一章 起风了\n\n　　雨落下来了。\n第二章 归途\n\n　　灯还亮着。';
   const le = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(text, 'utf16le')]);
   assert.equal(detectEncoding(new Uint8Array(le)), 'utf-16le');
@@ -267,7 +274,7 @@ test('UTF-16 LE / BE with BOM is detected', () => {
   assert.equal(decodeBook(new Uint8Array(be)).text, text);
 });
 
-test('UTF-16 without BOM is detected from byte lanes', () => {
+await test('UTF-16 without BOM is detected from byte lanes', () => {
   const text = Array.from({ length: 12 }, (_, i) => `第一章 第${i + 1}节\n\n　　这是没有 BOM 的 UTF-16 测试文本，用来验证编码检测是否可靠。`).join('\n');
   const le = new Uint8Array(Buffer.from(text, 'utf16le'));
   assert.equal(detectEncoding(le), 'utf-16le');
@@ -276,7 +283,7 @@ test('UTF-16 without BOM is detected from byte lanes', () => {
   assert.equal(detectEncoding(be), 'utf-16be');
 });
 
-test('manual encoding override and aliases', () => {
+await test('manual encoding override and aliases', () => {
   const gbk = b64(GBK_B64);
   assert.equal(decodeBook(gbk, 'gbk').encoding, 'gb18030');
   assert.ok(decodeBook(gbk, 'utf-8').text.includes('\uFFFD'));
@@ -290,7 +297,7 @@ test('manual encoding override and aliases', () => {
 
 console.log('\nSettings');
 
-test('settings are normalised and clamped', () => {
+await test('settings are normalised and clamped', () => {
   const s = normalizeSettings({ theme: 'nope', font: 'sans', fontSize: 99, lineHeight: 0.1, pageWidth: 777, mode: 'weird', indent: false });
   assert.equal(s.theme, DEFAULT_SETTINGS.theme);
   assert.equal(s.font, 'sans');
@@ -302,6 +309,104 @@ test('settings are normalised and clamped', () => {
 
   const d = normalizeSettings(null);
   assert.deepEqual(d, { ...DEFAULT_SETTINGS });
+});
+
+console.log('\nEPUB');
+
+await test('EPUB3: nav anchors split a single XHTML into chapters; images, cover and sanitization work', async () => {
+  const parsed = await parseEpub(path.join(EPUB_FIXTURES, 'sample-epub3.epub'));
+  const doc = parsed.document;
+  assert.equal(doc.format, 'epub');
+  assert.equal(doc.parserVersion, EPUB_PARSER_VERSION);
+  assert.equal(doc.title, '星海拾遗');
+  assert.equal(doc.author, '测试作者');
+  assert.match(doc.description, /测试/);
+  assert.equal(doc.description.includes('<'), false);
+  assert.deepEqual(doc.chapters.map((c) => c.title), ['第一章 启航', '第二章 风浪', '第三章 归港']);
+  assert.equal(doc.chapters.length, 3);
+  assert.ok(doc.chapters.every((c) => Array.isArray(c.blocks) && c.blocks.length > 0 && c.id.startsWith('c')));
+  assert.equal(doc.offsets.length, 3);
+  assert.equal(doc.offsets[0], 0);
+  assert.equal(doc.totalChars, doc.chapters.reduce((n, c) => n + c.charCount, 0));
+
+  const ch1 = doc.chapters[0];
+  assert.equal(ch1.blocks[0].type, 'p');
+  assert.match(ch1.blocks[0].text, /^海风从码头吹来，带着一点咸味/);
+  const img = ch1.blocks.find((b) => b.type === 'img');
+  assert.ok(img, 'inline image should be kept');
+  assert.match(img.asset, /^[a-f0-9]{40}\.png$/);
+  assert.equal(img.width, 160);
+  assert.equal(img.height, 100);
+  assert.ok(parsed.assets.has(img.asset));
+
+  const ch2 = doc.chapters[1];
+  assert.ok(ch2.blocks.some((b) => b.type === 'quote' && b.text.includes('别怕')));
+  const ch2Text = ch2.blocks.map((b) => b.text || '').join('');
+  assert.equal(ch2Text.includes('远程图片'), false);
+  assert.equal(ch2Text.includes('alert'), false);
+  const allText = doc.chapters.flatMap((c) => c.blocks.map((b) => b.text || '')).join('');
+  assert.equal(allText.includes('alert'), false);
+  assert.equal(allText.includes('xing'), false, 'ruby annotations should be dropped');
+  const ch3 = doc.chapters[2];
+  assert.ok(ch3.blocks.some((b) => b.type === 'p' && b.text.includes('星海之间')));
+  assert.ok(ch3.blocks.some((b) => b.type === 'p' && b.text.includes('启航 三日')));
+  assert.deepEqual(doc.cover, { file: 'cover.png', width: 120, height: 180 });
+  assert.ok(parsed.cover && Buffer.isBuffer(parsed.cover.data));
+  assert.ok(parsed.assets.size >= 2);
+});
+
+await test('EPUB2: NCX TOC, anchor split, JPEG cover and font-only obfuscation are supported', async () => {
+  const parsed = await parseEpub(path.join(EPUB_FIXTURES, 'sample-epub2.epub'));
+  const doc = parsed.document;
+  assert.equal(doc.title, '旧卷余音');
+  assert.equal(doc.author, '旧作者');
+  assert.deepEqual(doc.chapters.map((c) => c.title), ['第一卷 旧事', '第一章 老屋', '第二章 新雨']);
+  assert.match(doc.chapters[0].blocks[0].text, /卷首小引/);
+  assert.match(doc.chapters[1].blocks[0].text, /老屋的院墙/);
+  assert.equal(doc.chapters[1].blocks.some((b) => b.type === 'h'), false, 'duplicate chapter heading should be dropped');
+  assert.deepEqual(doc.cover, { file: 'cover.jpg', width: 120, height: 180 });
+  assert.equal(parsed.cover.ext, 'jpg');
+});
+
+await test('EPUB: DRM, fixed layout, malformed archives and unsafe paths are rejected', async () => {
+  await assert.rejects(() => parseEpub(path.join(EPUB_FIXTURES, 'drm.epub')), /DRM|加密/);
+  await assert.rejects(() => parseEpub(path.join(EPUB_FIXTURES, 'fixed-layout.epub')), /固定版式/);
+  await assert.rejects(() => parseEpub(path.join(EPUB_FIXTURES, 'not-epub.epub')), /不是有效的 EPUB/);
+  await assert.rejects(() => parseEpub(path.join(EPUB_FIXTURES, 'zip-slip.epub')), /不安全的文件路径|损坏/);
+});
+
+await test('XHTML block extraction keeps meaningful spaces, drops scripts and sanitizes links', () => {
+  const { blocks, anchors } = xhtmlToBlocks(`<html><body>
+    <h2 id="a">第一章 启航</h2>
+    <p>第一行
+    第二行</p>
+    <p>Hello
+    world <a href="https://example.com">链接文字</a><script>evil()</script></p>
+    <div id="b"><blockquote><p>引用段落</p></blockquote><ul><li>条目一</li></ul></div>
+  </body></html>`);
+  assert.equal(blocks[0].text, '第一章 启航');
+  assert.equal(blocks[1].text, '第一行第二行');
+  assert.equal(blocks[2].text, 'Hello world 链接文字');
+  assert.equal(blocks[3].type, 'quote');
+  assert.equal(blocks[3].text, '引用段落');
+  assert.equal(blocks[4].text, '条目一');
+  assert.equal(anchors.get('a'), 0);
+  assert.equal(anchors.get('b'), 3);
+  assert.equal(cleanText('第一章\uE000启航'), '第一章启航');
+  assert.equal(cleanText('第一章 启航'), '第一章 启航');
+});
+
+await test('book model: TXT paragraphs and EPUB blocks share the same reader shape', () => {
+  const txt = parseNovel(fs.readFileSync(path.join(root, 'samples/sample-yunbian.txt'), 'utf8'), '云边书店.txt');
+  const normalized = ensureBlockNovel(txt);
+  assert.equal(normalized.format, 'txt');
+  assert.equal(normalized.chapters.length, 6);
+  assert.equal(normalized.chapters[0].blocks[0].type, 'p');
+  assert.equal(normalized.chapters[0].blocks[0].text, txt.chapters[0].paragraphs[0]);
+  assert.equal(normalized.totalChars, txt.totalChars);
+  assert.deepEqual(normalized.offsets, txt.offsets);
+  getLowerCache(normalized.chapters[0]);
+  assert.equal(normalized.chapters[0].lower.length, normalized.chapters[0].blocks.length);
 });
 
 console.log(`\n${passed} passed, ${failed} failed`);

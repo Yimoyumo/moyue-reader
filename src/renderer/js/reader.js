@@ -4,6 +4,7 @@ import {
 } from './util.js';
 import { ENCODINGS, encodingLabel } from './encoding.js';
 import { fractionAt, getLowerCache, locateFraction } from './parser.js';
+import { ensureBlockNovel } from './book-model.js';
 import {
   DEFAULT_SETTINGS, FONTS, FONT_SIZE_MAX, FONT_SIZE_MIN, LINE_HEIGHT_MAX,
   LINE_HEIGHT_MIN, PAGE_WIDTHS, THEMES, normalizeSettings,
@@ -73,6 +74,7 @@ export function createReader({ initialSettings, hooks }) {
     modeSeg: $('#modeSeg'),
     modeVal: $('#modeVal'),
     indentSwitch: $('#indentSwitch'),
+    encodingSection: $('#encodingSection'),
     encodingSelect: $('#encodingSelect'),
     encodingBadge: $('#encodingBadge'),
     btnResetSettings: $('#btnResetSettings'),
@@ -107,7 +109,7 @@ export function createReader({ initialSettings, hooks }) {
   let lastScrollH = 0;
 
   let highlightQuery = '';
-  let activeHit = null; // { chapterIndex, paraIndex, paraOffset }
+  let activeHit = null; // { chapterIndex, blockIndex, blockOffset }
 
   let activeDrawer = null; // 'toc' | 'settings'
   let tocTab = 'chapters';
@@ -205,10 +207,17 @@ export function createReader({ initialSettings, hooks }) {
 
   function syncEncodingControls() {
     if (!book) {
+      if (el.encodingSection) el.encodingSection.classList.remove('hidden');
       el.encodingSelect.value = 'auto';
       el.encodingBadge.textContent = '自动检测';
       return;
     }
+    if (book.format === 'epub') {
+      if (el.encodingSection) el.encodingSection.classList.add('hidden');
+      el.encodingBadge.textContent = 'EPUB';
+      return;
+    }
+    if (el.encodingSection) el.encodingSection.classList.remove('hidden');
     const choice = book.encodingAuto ? 'auto' : (book.encoding || 'utf-8');
     const hasOption = Array.from(el.encodingSelect.options).some((o) => o.value === choice);
     el.encodingSelect.value = hasOption ? choice : 'utf-8';
@@ -325,7 +334,7 @@ export function createReader({ initialSettings, hooks }) {
   // -------------------------------------------------------------------------
   // Chapter rendering
   // -------------------------------------------------------------------------
-  function renderParagraph(text, paraIndex) {
+  function renderBlockText(text, blockIndex) {
     const query = highlightQuery;
     if (!query) return escapeHtml(text);
     const needsLower = /[a-z]/i.test(query);
@@ -341,8 +350,8 @@ export function createReader({ initialSettings, hooks }) {
       out += escapeHtml(text.slice(last, cursor));
       const isCurrent = Boolean(activeHit)
         && activeHit.chapterIndex === chapterIndex
-        && activeHit.paraIndex === paraIndex
-        && activeHit.paraOffset === cursor;
+        && activeHit.blockIndex === blockIndex
+        && activeHit.blockOffset === cursor;
       const matched = text.slice(cursor, cursor + needle.length);
       out += `<mark class="hit${isCurrent ? ' current' : ''}"${isCurrent ? ' data-current-hit="1"' : ''}>${escapeHtml(matched)}</mark>`;
       last = cursor + needle.length;
@@ -353,13 +362,42 @@ export function createReader({ initialSettings, hooks }) {
     return out;
   }
 
+  function assetUrl(kind, ...parts) {
+    return `moyue-asset://${kind}/${parts.map((p) => encodeURIComponent(String(p))).join('/')}`;
+  }
+
+  function renderBlock(block, blockIndex) {
+    if (!block) return '';
+    if (block.type === 'img') {
+      if (!block.asset || !book) return '';
+      const src = assetUrl('asset', book.id, block.asset);
+      const w = Number(block.width) || 0;
+      const h = Number(block.height) || 0;
+      const dims = w > 0 && h > 0 ? ` width="${w}" height="${h}"` : '';
+      return `<figure class="block-img-wrap" data-b="${blockIndex}"><img class="block-img" src="${escapeHtml(src)}" alt="${escapeHtml(block.alt || '')}"${dims} loading="lazy" draggable="false"></figure>`;
+    }
+    if (block.type === 'hr') {
+      return `<div class="block-hr" data-b="${blockIndex}" aria-hidden="true"></div>`;
+    }
+    const text = String(block.text ?? '');
+    if (!text) return '';
+    const inner = renderBlockText(text, blockIndex);
+    if (block.type === 'h') {
+      const level = clamp(Number(block.level) || 2, 1, 6);
+      return `<h${level} class="block-heading block-h${level}" data-b="${blockIndex}">${inner}</h${level}>`;
+    }
+    if (block.type === 'quote') {
+      return `<blockquote class="block-quote" data-b="${blockIndex}">${inner}</blockquote>`;
+    }
+    return `<p class="para" data-b="${blockIndex}">${inner}</p>`;
+  }
+
   function renderChapterDom() {
     if (!novel || !chapter) return;
     const total = totalChapters();
     const hasNext = chapterIndex < total - 1;
-    const paragraphsHtml = chapter.paragraphs
-      .map((p, i) => `<p class="para" data-p="${i}">${renderParagraph(p, i)}</p>`)
-      .join('');
+    const blocks = Array.isArray(chapter.blocks) ? chapter.blocks : [];
+    const blocksHtml = blocks.map((block, i) => renderBlock(block, i)).join('');
 
     let endHtml = '';
     if (settings.mode === 'scroll') {
@@ -379,7 +417,7 @@ export function createReader({ initialSettings, hooks }) {
           <div class="chapter-eyebrow">${eyebrow}</div>
           <h1 class="chapter-title">${escapeHtml(chapter.title)}</h1>
         </header>
-        ${paragraphsHtml || '<p class="chapter-placeholder">本章暂无正文内容。</p>'}
+        ${blocksHtml || '<p class="chapter-placeholder">本章暂无正文内容。</p>'}
         ${endHtml}
       </article>`;
 
@@ -406,12 +444,12 @@ export function createReader({ initialSettings, hooks }) {
   function measurePageStarts(width, pages) {
     const starts = [];
     const trackLeft = el.pageTrack.getBoundingClientRect().left;
-    const paras = el.pageTrack.querySelectorAll('.para');
-    paras.forEach((p) => {
-      const pi = Number(p.dataset.p);
-      const rect = p.getBoundingClientRect();
+    const blocks = el.pageTrack.querySelectorAll('[data-b]');
+    blocks.forEach((node) => {
+      const bi = Number(node.dataset.b);
+      const rect = node.getBoundingClientRect();
       const pg = clamp(Math.floor((rect.left - trackLeft + 2) / width), 0, pages - 1);
-      starts[pi] = pg;
+      starts[bi] = pg;
     });
     const result = new Array(pages).fill(0);
     let cur = 0;
@@ -431,9 +469,9 @@ export function createReader({ initialSettings, hooks }) {
       return clamp(Math.floor(x / width), 0, pages - 1);
     }
     if (activeHit && activeHit.chapterIndex === chapterIndex) {
-      const p = el.pageTrack.querySelector(`.para[data-p="${activeHit.paraIndex}"]`);
-      if (p) {
-        const rect = p.getBoundingClientRect();
+      const node = el.pageTrack.querySelector(`[data-b="${activeHit.blockIndex}"]`);
+      if (node) {
+        const rect = node.getBoundingClientRect();
         return clamp(Math.floor((rect.left - trackRect.left + 2) / width), 0, pages - 1);
       }
     }
@@ -511,7 +549,7 @@ export function createReader({ initialSettings, hooks }) {
     if (scrollToHit) {
       const mark = vp.querySelector('[data-current-hit="1"]');
       const fallback = activeHit && activeHit.chapterIndex === chapterIndex
-        ? vp.querySelector(`.para[data-p="${activeHit.paraIndex}"]`) : null;
+        ? vp.querySelector(`[data-b="${activeHit.blockIndex}"]`) : null;
       const target = mark || fallback;
       if (target) {
         const vpRect = vp.getBoundingClientRect();
@@ -644,21 +682,37 @@ export function createReader({ initialSettings, hooks }) {
       && Math.abs((Number(b.within) || 0) - within) <= tol) || null;
   }
 
+  function blockTextAt(chapterRef, index) {
+    const blocks = Array.isArray(chapterRef?.blocks) ? chapterRef.blocks : [];
+    if (!blocks.length) return '';
+    const start = clamp(Number(index) || 0, 0, blocks.length - 1);
+    for (let i = start; i < blocks.length; i += 1) {
+      const text = blocks[i]?.text;
+      if (typeof text === 'string' && text.trim()) return text;
+    }
+    for (let i = start - 1; i >= 0; i -= 1) {
+      const text = blocks[i]?.text;
+      if (typeof text === 'string' && text.trim()) return text;
+    }
+    return '';
+  }
+
   function getBookmarkExcerpt() {
     if (!chapter) return '';
     let text = '';
     if (settings.mode === 'paged') {
-      const pi = pageStarts[pageIndex] ?? 0;
-      text = chapter.paragraphs[pi] || chapter.paragraphs[0] || chapter.title;
+      const bi = pageStarts[pageIndex] ?? 0;
+      text = blockTextAt(chapter, bi) || chapter.title;
     } else {
       const vpRect = el.scrollViewport.getBoundingClientRect();
-      const paras = el.scrollContent.querySelectorAll('.para');
+      const nodes = el.scrollContent.querySelectorAll('[data-b]');
       let chosen = null;
-      for (const p of paras) {
-        const r = p.getBoundingClientRect();
-        if (r.bottom > vpRect.top + 18) { chosen = p; break; }
+      for (const node of nodes) {
+        if (node.classList.contains('block-img-wrap') || node.classList.contains('block-hr')) continue;
+        const r = node.getBoundingClientRect();
+        if (r.bottom > vpRect.top + 18) { chosen = node; break; }
       }
-      text = (chosen ? chosen.textContent : chapter.paragraphs[0]) || chapter.title;
+      text = (chosen ? chosen.textContent : blockTextAt(chapter, 0)) || chapter.title;
     }
     text = String(text).replace(/\s+/g, ' ').trim();
     return text.length > 64 ? `${text.slice(0, 64)}…` : text;
@@ -921,19 +975,21 @@ export function createReader({ initialSettings, hooks }) {
           const match = ch.title.slice(titleIdx, titleIdx + query.length);
           const after = ch.title.slice(titleIdx + query.length);
           results.push({
-            chapterIndex: ci, paraIndex: -1, paraOffset: titleIdx, source: 'title',
+            chapterIndex: ci, blockIndex: -1, blockOffset: titleIdx, source: 'title',
             before: '章节标题：', beforeClipped: false, match, after, afterClipped: false,
           });
         }
       }
 
-      let lowerParas = null;
-      for (let pi = 0; pi < ch.paragraphs.length; pi += 1) {
-        const text = ch.paragraphs[pi];
+      const blocks = Array.isArray(ch.blocks) ? ch.blocks : [];
+      let lowerBlocks = null;
+      for (let bi = 0; bi < blocks.length; bi += 1) {
+        const text = typeof blocks[bi]?.text === 'string' ? blocks[bi].text : '';
+        if (!text) continue;
         let hay = text;
         if (needsLower) {
-          if (!lowerParas) lowerParas = getLowerCache(ch);
-          hay = lowerParas[pi];
+          if (!lowerBlocks) lowerBlocks = getLowerCache(ch);
+          hay = lowerBlocks[bi] || '';
         }
         const needle = needsLower ? queryLower : query;
         let from = 0;
@@ -944,7 +1000,7 @@ export function createReader({ initialSettings, hooks }) {
             const start = Math.max(0, idx - 28);
             const end = Math.min(text.length, idx + query.length + 42);
             results.push({
-              chapterIndex: ci, paraIndex: pi, paraOffset: idx, source: 'content',
+              chapterIndex: ci, blockIndex: bi, blockOffset: idx, source: 'content',
               before: text.slice(start, idx),
               beforeClipped: start > 0,
               match: text.slice(idx, idx + query.length),
@@ -1025,7 +1081,7 @@ export function createReader({ initialSettings, hooks }) {
     const q = search.query;
     if (q) highlightQuery = q;
     if (r.source === 'content') {
-      activeHit = { chapterIndex: r.chapterIndex, paraIndex: r.paraIndex, paraOffset: r.paraOffset };
+      activeHit = { chapterIndex: r.chapterIndex, blockIndex: r.blockIndex, blockOffset: r.blockOffset };
     } else {
       activeHit = null;
     }
@@ -1123,7 +1179,7 @@ export function createReader({ initialSettings, hooks }) {
     closeDrawers();
     closeSearch();
     book = targetBook;
-    novel = parsedNovel;
+    novel = ensureBlockNovel(parsedNovel);
     highlightQuery = '';
     activeHit = null;
     tocFilter = '';
@@ -1191,7 +1247,7 @@ export function createReader({ initialSettings, hooks }) {
     if (!book) return;
     resetTransientUi();
     closeSearch();
-    novel = parsedNovel;
+    novel = ensureBlockNovel(parsedNovel);
     highlightQuery = '';
     activeHit = null;
     tocFilter = '';

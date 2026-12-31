@@ -91,6 +91,51 @@ try {
   await page.waitForTimeout(200);
   await page.click('#btnBackShelf');
   await page.waitForFunction(() => document.body.classList.contains('mode-shelf'));
+
+  // EPUB smoke: import, cover image, block rendering, inline image and search.
+  const cardsBeforeEpub = await page.locator('.book-card').count();
+  const epubFixture = path.join(ROOT, 'tests', 'fixtures', 'epub', 'sample-epub3.epub');
+  assert.ok(fs.existsSync(epubFixture), 'EPUB smoke fixture is missing');
+  await app.evaluate(({ dialog }, p) => { dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [p] }); }, epubFixture);
+  await page.click('.shelf-actions [data-action="import"]');
+  await page.waitForFunction((n) => document.querySelectorAll('.book-card').length === n + 1, cardsBeforeEpub, { timeout: 30000 });
+  await page.waitForFunction(() => !document.querySelector('.toast'), null, { timeout: 8000 });
+  const epubRecord = await page.evaluate(() => window.api.libraryLoad()
+    .then((lib) => lib.books.find((b) => b.title === '星海拾遗')));
+  assert.ok(epubRecord, 'EPUB should be recorded in the library');
+  assert.equal(epubRecord.format, 'epub');
+  assert.equal(epubRecord.chapterCount, 3);
+  assert.equal(epubRecord.hasCover, true);
+  await page.waitForFunction(() => {
+    const img = document.querySelector('#bookGrid .cover-image .cover-img');
+    return img && img.complete && img.naturalWidth === 120;
+  }, null, { timeout: 10000 });
+
+  const epubCard = page.locator('.book-card', { hasText: '星海拾遗' }).first();
+  await epubCard.locator('.cover-btn').click();
+  await page.waitForFunction(() => {
+    const view = document.querySelector('#readerView');
+    return view.classList.contains('active')
+      && document.querySelector('#readerLoading').classList.contains('hidden')
+      && document.querySelector('.chapter-title')?.textContent === '第一章 启航';
+  }, null, { timeout: 30000 });
+  await page.waitForFunction(() => {
+    const img = document.querySelector('.chapter-content .block-img');
+    return img && img.complete && img.naturalWidth === 160;
+  }, null, { timeout: 10000 });
+  assert.equal(await page.locator('.chapter-content .block-quote').count(), 0);
+  await page.keyboard.press('Control+f');
+  await page.waitForFunction(() => document.activeElement === document.querySelector('#searchInput'));
+  await page.keyboard.type('灯塔');
+  await page.waitForFunction(() => document.querySelectorAll('.search-result').length > 0, null, { timeout: 15000 });
+  assert.equal(await page.locator('#searchMeta').textContent(), '共找到 1 处匹配');
+  await page.keyboard.press('Enter');
+  await page.waitForFunction(() => document.querySelector('.chapter-title')?.textContent === '第二章 风浪', null, { timeout: 10000 });
+  await page.waitForTimeout(400);
+  assert.equal(await page.locator('.chapter-content .block-quote').count(), 1);
+  await page.click('#btnBackShelf');
+  await page.waitForFunction(() => document.body.classList.contains('mode-shelf'));
+
   assert.deepEqual(errors, []);
   console.log('packaged smoke: OK');
 } finally {
