@@ -94,7 +94,8 @@ if (!fs.existsSync(exePath)) fail(`打包完成但未找到 ${path.relative(ROOT
 if (!fs.existsSync(asarPath)) fail(`打包完成但未找到 ${path.relative(ROOT, asarPath)}`);
 
 // Guard against accidentally shipping tests, docs or build scripts inside app.asar.
-const asarEntries = asar.listPackage(asarPath);
+// Normalize separators first: @electron/asar returns backslash-prefixed paths on Windows.
+const asarEntries = asar.listPackage(asarPath).map((entry) => `/${entry.replace(/\\/g, '/').replace(/^\/+/, '')}`);
 for (const expected of ['/package.json', '/src/main/main.cjs', '/src/renderer/index.html', '/samples/sample-yunbian.txt']) {
   if (!asarEntries.includes(expected)) fail(`app.asar 缺少 ${expected}`);
 }
