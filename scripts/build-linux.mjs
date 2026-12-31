@@ -152,6 +152,23 @@ fs.cpSync(path.join(ROOT, 'src'), path.join(STAGE, 'src'), { recursive: true });
 fs.copyFileSync(path.join(ROOT, 'samples', 'sample-yunbian.txt'), path.join(STAGE, 'samples', 'sample-yunbian.txt'));
 fs.copyFileSync(path.join(ROOT, 'README.md'), path.join(STAGE, 'README.md'));
 fs.copyFileSync(path.join(ROOT, 'LICENSE'), path.join(STAGE, 'LICENSE'));
+
+// Production dependencies (yauzl, parse5, fast-xml-parser, image-size and
+// their transitive deps) must ship inside app.asar for the EPUB parser.
+// Collect them from package-lock so devDependencies never leak into the app.
+const prodModules = [];
+const lock = JSON.parse(fs.readFileSync(path.join(ROOT, 'package-lock.json'), 'utf8'));
+for (const [key, meta] of Object.entries(lock.packages || {})) {
+  if (!key || !key.startsWith('node_modules/')) continue;
+  if (meta.dev || meta.devOptional) continue;
+  const source = path.join(ROOT, key);
+  if (!fs.existsSync(source)) continue;
+  const target = path.join(STAGE, key);
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  fs.cpSync(source, target, { recursive: true, dereference: true });
+  prodModules.push(key);
+}
+log(`打包生产依赖（${prodModules.length} 个包）…`);
 await asar.createPackage(STAGE, path.join(APP_DIR, 'resources', 'app.asar'));
 fs.rmSync(STAGE, { recursive: true, force: true });
 const asarSize = fs.statSync(path.join(APP_DIR, 'resources', 'app.asar')).size;

@@ -96,7 +96,16 @@ if (!fs.existsSync(asarPath)) fail(`打包完成但未找到 ${path.relative(ROO
 // Guard against accidentally shipping tests, docs or build scripts inside app.asar.
 // Normalize separators first: @electron/asar returns backslash-prefixed paths on Windows.
 const asarEntries = asar.listPackage(asarPath).map((entry) => `/${entry.replace(/\\/g, '/').replace(/^\/+/, '')}`);
-for (const expected of ['/package.json', '/src/main/main.cjs', '/src/renderer/index.html', '/samples/sample-yunbian.txt']) {
+for (const expected of [
+  '/package.json',
+  '/src/main/main.cjs',
+  '/src/renderer/index.html',
+  '/samples/sample-yunbian.txt',
+  '/node_modules/yauzl/package.json',
+  '/node_modules/fast-xml-parser/package.json',
+  '/node_modules/parse5/package.json',
+  '/node_modules/image-size/package.json',
+]) {
   if (!asarEntries.includes(expected)) fail(`app.asar 缺少 ${expected}`);
 }
 for (const forbidden of ['/tests', '/scripts', '/docs', '/build']) {

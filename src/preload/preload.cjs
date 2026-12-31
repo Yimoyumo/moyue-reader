@@ -19,7 +19,7 @@ const api = {
   platform: process.platform,
 
   // Files
-  openTxtDialog: () => ipcRenderer.invoke('dialog:open-txt'),
+  openBookDialog: () => ipcRenderer.invoke('dialog:open-books'),
   readFiles: (paths) => ipcRenderer.invoke('files:read', paths),
   getPathForFile: (file) => {
     try {

@@ -1,8 +1,8 @@
 {
   "name": "moyue-reader",
   "productName": "墨阅",
-  "version": "1.0.1",
-  "description": "墨阅 · 安静好用的桌面 TXT 小说阅读器",
+  "version": "1.1.0",
+  "description": "墨阅 · 安静好用的桌面 TXT / EPUB 小说阅读器",
   "main": "src/main/main.cjs",
   "type": "module",
   "author": "MoYue",
@@ -74,5 +74,11 @@
       ],
       "artifactName": "moyue-reader-setup-${version}.${ext}"
     }
+  },
+  "dependencies": {
+    "fast-xml-parser": "^5.12.2",
+    "image-size": "^2.4.0",
+    "parse5": "^7.3.0",
+    "yauzl": "^3.4.0"
   }
 }

@@ -8,11 +8,13 @@ const {
   shell,
   Menu,
   screen,
+  protocol,
 } = require('electron');
 const path = require('node:path');
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const crypto = require('node:crypto');
+const { parseEpub, EPUB_PARSER_VERSION, MAX_FILE_SIZE: MAX_EPUB_SIZE } = require('./books/epub.cjs');
 
 // ---------------------------------------------------------------------------
 // Paths & data directory
@@ -26,8 +28,19 @@ app.setPath('userData', DATA_DIR);
 
 const LIB_DIR = path.join(DATA_DIR, 'library');
 const BOOKS_DIR = path.join(LIB_DIR, 'books');
+const CACHE_DIR = path.join(LIB_DIR, 'cache');
 const LIB_FILE = path.join(LIB_DIR, 'library.json');
 const WIN_STATE_FILE = path.join(DATA_DIR, 'window-state.json');
+const MAX_BOOK_SIZE = 250 * 1024 * 1024;
+const ASSET_SCHEME = 'moyue-asset';
+const COVER_EXTS = ['jpg', 'png', 'webp', 'gif', 'bmp'];
+const ASSET_RE = /^[a-f0-9]{40}\.(jpg|png|webp|gif|bmp)$/;
+const BOOK_ID_RE = /^b_[a-z0-9_]+$/;
+
+protocol.registerSchemesAsPrivileged([{
+  scheme: ASSET_SCHEME,
+  privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true },
+}]);
 
 let mainWindow = null;
 let libraryCache = null;
@@ -42,6 +55,38 @@ const isDev = !app.isPackaged;
 // ---------------------------------------------------------------------------
 async function ensureDirs() {
   await fsp.mkdir(BOOKS_DIR, { recursive: true });
+  await fsp.mkdir(CACHE_DIR, { recursive: true });
+}
+
+function bookFormatFromPath(filePath) {
+  const ext = path.extname(String(filePath || '')).toLowerCase();
+  if (ext === '.epub') return 'epub';
+  if (ext === '.txt') return 'txt';
+  return null;
+}
+
+function cacheDirFor(id) {
+  return path.join(CACHE_DIR, path.basename(String(id || '')));
+}
+
+function findCoverFile(id) {
+  if (!BOOK_ID_RE.test(String(id || ''))) return null;
+  const dir = cacheDirFor(id);
+  for (const ext of COVER_EXTS) {
+    const file = path.join(dir, `cover.${ext}`);
+    if (fs.existsSync(file)) return file;
+  }
+  return null;
+}
+
+function mimeForFile(fileName) {
+  const ext = path.extname(String(fileName || '')).toLowerCase();
+  if (ext === '.jpg' || ext === '.jpeg') return 'image/jpeg';
+  if (ext === '.png') return 'image/png';
+  if (ext === '.webp') return 'image/webp';
+  if (ext === '.gif') return 'image/gif';
+  if (ext === '.bmp') return 'image/bmp';
+  return 'application/octet-stream';
 }
 
 function enqueueWrite(fn) {
@@ -94,6 +139,8 @@ async function seedLibrary() {
         fileName,
         storedFile,
         size: Buffer.byteLength(text, 'utf8'),
+        format: 'txt',
+        hasCover: false,
         charCount: text.replace(/\s+/g, '').length,
         chapterCount: Math.max(1, countHeadings(text)),
         addedAt: now,
@@ -139,6 +186,14 @@ async function loadLibrary() {
     if (typeof b.pinned !== 'boolean') b.pinned = false;
     if (typeof b.encoding !== 'string') b.encoding = 'utf-8';
     if (typeof b.encodingAuto !== 'boolean') b.encodingAuto = true;
+    if (b.format !== 'epub' && b.format !== 'txt') {
+      b.format = /\.epub$/i.test(String(b.storedFile || '')) ? 'epub' : 'txt';
+    }
+    if (b.format === 'epub') {
+      if (typeof b.hasCover !== 'boolean') b.hasCover = Boolean(findCoverFile(b.id));
+    } else if (b.hasCover === undefined) {
+      b.hasCover = false;
+    }
   }
   return libraryCache;
 }
@@ -153,6 +208,84 @@ function saveLibrary() {
 }
 
 // ---------------------------------------------------------------------------
+// EPUB cache & import
+// ---------------------------------------------------------------------------
+async function writeEpubCache(bookId, parsed) {
+  const dir = cacheDirFor(bookId);
+  const assetsDir = path.join(dir, 'assets');
+  await fsp.rm(dir, { recursive: true, force: true });
+  await fsp.mkdir(assetsDir, { recursive: true });
+  for (const [name, data] of parsed.assets) {
+    if (!ASSET_RE.test(name)) continue;
+    await fsp.writeFile(path.join(assetsDir, name), data);
+  }
+  if (parsed.cover && parsed.cover.data && COVER_EXTS.includes(parsed.cover.ext)) {
+    await fsp.writeFile(path.join(dir, `cover.${parsed.cover.ext}`), parsed.cover.data);
+  }
+  await fsp.writeFile(path.join(dir, 'book.json'), JSON.stringify(parsed.document), 'utf8');
+}
+
+async function getEpubDocument(record) {
+  const cacheFile = path.join(cacheDirFor(record.id), 'book.json');
+  try {
+    const cached = JSON.parse(await fsp.readFile(cacheFile, 'utf8'));
+    if (cached && cached.parserVersion === EPUB_PARSER_VERSION
+      && Array.isArray(cached.chapters) && cached.chapters.length) {
+      return cached;
+    }
+  } catch (_) { /* cache missing or stale */ }
+  const full = path.join(BOOKS_DIR, path.basename(record.storedFile));
+  if (!fs.existsSync(full)) throw new Error('找不到存储的图书文件');
+  const parsed = await parseEpub(full);
+  await writeEpubCache(record.id, parsed);
+  record.hasCover = Boolean(parsed.document.cover);
+  record.chapterCount = parsed.document.chapters.length;
+  record.charCount = parsed.document.totalChars;
+  await saveLibrary().catch(() => {});
+  return parsed.document;
+}
+
+async function importEpubBook(lib, data, sourcePath, stat) {
+  const id = `b_${Date.now().toString(36)}_${crypto.randomBytes(4).toString('hex')}`;
+  const storedFile = `${id}.epub`;
+  const dest = path.join(BOOKS_DIR, storedFile);
+  await fsp.copyFile(sourcePath, dest);
+  let parsed;
+  try {
+    parsed = await parseEpub(dest);
+    await writeEpubCache(id, parsed);
+  } catch (err) {
+    try { await fsp.unlink(dest); } catch (_) { /* ignore */ }
+    try { await fsp.rm(cacheDirFor(id), { recursive: true, force: true }); } catch (_) { /* ignore */ }
+    throw err;
+  }
+  const doc = parsed.document;
+  const fallbackName = path.basename(sourcePath);
+  const record = {
+    id,
+    title: sanitizeText(doc.title, 120) || path.basename(sourcePath, path.extname(sourcePath)),
+    author: sanitizeText(doc.author, 80) || '佚名',
+    fileName: sanitizeText(data.fileName, 200) || fallbackName,
+    storedFile,
+    format: 'epub',
+    hasCover: Boolean(doc.cover),
+    size: stat.size,
+    charCount: Math.max(0, Number(doc.totalChars) || 0),
+    chapterCount: Math.max(1, doc.chapters.length),
+    addedAt: Date.now(),
+    lastReadAt: null,
+    progress: null,
+    bookmarks: [],
+    pinned: false,
+    encoding: 'utf-8',
+    encodingAuto: true,
+  };
+  lib.books.unshift(record);
+  await saveLibrary();
+  return publicRecord(record);
+}
+
+// ---------------------------------------------------------------------------
 // File reading
 // ---------------------------------------------------------------------------
 async function readFilePayloads(paths) {
@@ -162,16 +295,23 @@ async function readFilePayloads(paths) {
     try {
       if (typeof p !== 'string' || !p) continue;
       const full = path.resolve(p);
+      const format = bookFormatFromPath(full);
+      if (!format) continue;
       const stat = await fsp.stat(full);
       if (!stat.isFile()) continue;
-      if (stat.size > 250 * 1024 * 1024) continue;
-      const data = await fsp.readFile(full);
-      out.push({
+      if (stat.size > MAX_BOOK_SIZE) continue;
+      const base = {
         path: full,
         name: path.basename(full),
         size: stat.size,
-        data,
-      });
+        format,
+      };
+      if (format === 'epub') {
+        // EPUB bytes stay in the main process; the renderer only receives parsed text.
+        out.push(base);
+      } else {
+        out.push({ ...base, data: await fsp.readFile(full) });
+      }
     } catch (err) {
       console.warn('[read] skipped', p, err && err.message);
     }
@@ -183,15 +323,14 @@ async function readFilePayloads(paths) {
 // IPC
 // ---------------------------------------------------------------------------
 function registerIpc() {
-  ipcMain.handle('dialog:open-txt', async (event) => {
+  ipcMain.handle('dialog:open-books', async (event) => {
     const win = BrowserWindow.fromWebContents(event.sender) || mainWindow;
     const result = await dialog.showOpenDialog(win, {
-      title: '选择 TXT 小说',
+      title: '选择 TXT / EPUB 小说',
       buttonLabel: '导入到书架',
       properties: ['openFile', 'multiSelections'],
       filters: [
-        { name: 'TXT 文本小说', extensions: ['txt'] },
-        { name: '所有文件', extensions: ['*'] },
+        { name: 'TXT / EPUB 小说', extensions: ['txt', 'epub'] },
       ],
     });
     if (result.canceled || !result.filePaths.length) return [];
@@ -212,7 +351,13 @@ function registerIpc() {
     if (!sourcePath) throw new Error('缺少源文件路径');
     const stat = await fsp.stat(sourcePath);
     if (!stat.isFile()) throw new Error('源文件不存在');
-    if (stat.size > 250 * 1024 * 1024) throw new Error('文件过大（超过 250 MB）');
+    if (stat.size > MAX_BOOK_SIZE) throw new Error('文件过大（超过 250 MB）');
+
+    const format = data.format === 'epub' || bookFormatFromPath(sourcePath) === 'epub' ? 'epub' : 'txt';
+    if (format === 'epub') {
+      if (stat.size > MAX_EPUB_SIZE) throw new Error('文件过大（超过 250 MB）');
+      return importEpubBook(lib, data, sourcePath, stat);
+    }
 
     const id = `b_${Date.now().toString(36)}_${crypto.randomBytes(4).toString('hex')}`;
     const storedFile = `${id}.txt`;
@@ -230,6 +375,8 @@ function registerIpc() {
       author,
       fileName,
       storedFile,
+      format: 'txt',
+      hasCover: false,
       size: stat.size,
       charCount: Math.max(0, Number(data.charCount) || 0),
       chapterCount: Math.max(1, Number(data.chapterCount) || 1),
@@ -289,6 +436,7 @@ function registerIpc() {
       const full = path.join(BOOKS_DIR, path.basename(removed.storedFile));
       try { await fsp.unlink(full); } catch (_) { /* ignore */ }
     }
+    try { await fsp.rm(cacheDirFor(removed.id), { recursive: true, force: true }); } catch (_) { /* ignore */ }
     return true;
   });
 
@@ -296,9 +444,13 @@ function registerIpc() {
     const lib = await loadLibrary();
     const record = lib.books.find((b) => b.id === id);
     if (!record) throw new Error('找不到这本书');
+    if (record.format === 'epub') {
+      const document = await getEpubDocument(record);
+      return { id: record.id, format: 'epub', document };
+    }
     const full = path.join(BOOKS_DIR, path.basename(record.storedFile));
     const data = await fsp.readFile(full);
-    return { id: record.id, data, size: data.length };
+    return { id: record.id, format: 'txt', data, size: data.length };
   });
 
   ipcMain.handle('library:reveal', async (_event, id) => {
@@ -330,6 +482,44 @@ function registerIpc() {
   });
   ipcMain.handle('window:close', (event) => { winFrom(event)?.close(); });
   ipcMain.handle('window:is-maximized', (event) => Boolean(winFrom(event)?.isMaximized()));
+}
+
+// ---------------------------------------------------------------------------
+// Local asset protocol: moyue-asset://cover/<bookId>
+//                       moyue-asset://asset/<bookId>/<sha1>.<ext>
+// ---------------------------------------------------------------------------
+function registerAssetProtocol() {
+  const notFound = () => new Response('Not found', { status: 404 });
+  protocol.handle(ASSET_SCHEME, async (request) => {
+    try {
+      const url = new URL(request.url);
+      if (url.hostname === 'cover') {
+        const id = decodeURIComponent(url.pathname.replace(/^\/+/, ''));
+        if (!BOOK_ID_RE.test(id)) return notFound();
+        const file = findCoverFile(id);
+        if (!file) return notFound();
+        const data = await fsp.readFile(file);
+        return new Response(new Uint8Array(data), {
+          headers: { 'Content-Type': mimeForFile(file), 'Cache-Control': 'no-store' },
+        });
+      }
+      if (url.hostname === 'asset') {
+        const parts = url.pathname.replace(/^\/+/, '').split('/').map((p) => decodeURIComponent(p));
+        if (parts.length !== 2) return notFound();
+        const [id, asset] = parts;
+        if (!BOOK_ID_RE.test(id) || !ASSET_RE.test(asset)) return notFound();
+        const file = path.join(cacheDirFor(id), 'assets', asset);
+        if (!fs.existsSync(file)) return notFound();
+        const data = await fsp.readFile(file);
+        return new Response(new Uint8Array(data), {
+          headers: { 'Content-Type': mimeForFile(file), 'Cache-Control': 'public, max-age=31536000, immutable' },
+        });
+      }
+      return notFound();
+    } catch (_) {
+      return notFound();
+    }
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -446,11 +636,11 @@ function createWindow() {
 // ---------------------------------------------------------------------------
 // App lifecycle
 // ---------------------------------------------------------------------------
-function extractTxtArgs(argv) {
+function extractBookArgs(argv) {
   const out = [];
   for (const arg of argv || []) {
     if (typeof arg !== 'string' || arg.startsWith('-')) continue;
-    if (!/\.txt$/i.test(arg)) continue;
+    if (!/\.(txt|epub)$/i.test(arg)) continue;
     const full = path.resolve(arg);
     try {
       if (fs.statSync(full).isFile()) out.push(full);
@@ -464,7 +654,7 @@ if (!gotLock) {
   app.quit();
 } else {
   app.on('second-instance', (_event, argv) => {
-    const files = extractTxtArgs(argv);
+    const files = extractBookArgs(argv);
     if (files.length) pendingOpenFiles.push(...files);
     if (mainWindow) {
       if (mainWindow.isMinimized()) mainWindow.restore();
@@ -479,8 +669,9 @@ if (!gotLock) {
     Menu.setApplicationMenu(null);
     await ensureDirs();
     await loadLibrary().catch((err) => console.error('[library] init failed', err));
+    registerAssetProtocol();
     registerIpc();
-    pendingOpenFiles.push(...extractTxtArgs(process.argv.slice(isDev ? 2 : 1)));
+    pendingOpenFiles.push(...extractBookArgs(process.argv.slice(isDev ? 2 : 1)));
     createWindow();
 
     app.on('activate', () => {
