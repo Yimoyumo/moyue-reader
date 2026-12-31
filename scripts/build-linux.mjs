@@ -99,8 +99,20 @@ for (const required of ['README.md', 'LICENSE', 'samples/sample-yunbian.txt', 's
   }
 }
 
-fs.rmSync(DIST, { recursive: true, force: true });
+// Only clean previous Linux outputs so a local Windows build in dist/ survives.
 fs.mkdirSync(DIST, { recursive: true });
+for (const name of fs.readdirSync(DIST)) {
+  if (
+    name === 'moyue-reader'
+    || name === '.app-stage'
+    || name === '.deb-root'
+    || name === '.desktop-check.desktop'
+    || /^moyue-reader-.*-linux-.*\.tar\.gz$/.test(name)
+    || /^moyue-reader_.*\.deb$/.test(name)
+  ) {
+    fs.rmSync(path.join(DIST, name), { recursive: true, force: true });
+  }
+}
 
 // ---------------------------------------------------------------------------
 // 1. Assemble runtime directory

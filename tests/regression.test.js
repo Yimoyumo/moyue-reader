@@ -97,13 +97,17 @@ async function step(name, fn) {
   }
 }
 
+const IS_LINUX = process.platform === 'linux';
+
 async function launch(dataDir) {
   await closeApps();
+  const env = { ...process.env, MOYUE_DATA_DIR: dataDir };
+  if (IS_LINUX) env.ELECTRON_DISABLE_SANDBOX = '1';
   const app = await electron.launch({
     executablePath: electronPath,
-    args: ['.', '--no-sandbox'],
+    args: IS_LINUX ? ['.', '--no-sandbox'] : ['.'],
     cwd: ROOT,
-    env: { ...process.env, MOYUE_DATA_DIR: dataDir, ELECTRON_DISABLE_SANDBOX: '1' },
+    env,
     timeout: 45000,
   });
   launched.add(app);
@@ -530,7 +534,7 @@ await step('重启应用：进度、书签、设置持久化，删除书签并�
 
 await closeApps();
 if (!process.env.MOYUE_KEEP_TMP) {
-  fs.rmSync(DATA_DIR, { recursive: true, force: true });
+  fs.rmSync(DATA_DIR, { recursive: true, force: true, maxRetries: 8, retryDelay: 250 });
 }
 
 console.log(`\n${passed} passed, ${failed} failed`);

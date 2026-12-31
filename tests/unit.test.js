@@ -45,6 +45,31 @@ test('sample book is parsed into 6 clean chapters', () => {
   assert.equal(novel.hasHeadingChapters, true);
 });
 
+test('Windows CRLF text with UTF-16LE BOM (Notepad style) decodes and parses cleanly', () => {
+  const raw = [
+    '《记事本小说》',
+    '作者：测试',
+    '',
+    '第一章 开始',
+    '　　这是第一段。',
+    '　　这是第二段。',
+    '',
+    '第二章 继续',
+    '　　这是第三段。',
+    '',
+  ].join('\r\n');
+  const bytes = Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(raw, 'utf16le')]);
+  const decoded = decodeBook(new Uint8Array(bytes));
+  assert.equal(decoded.encoding, 'utf-16le');
+  assert.equal(decoded.text.includes('\r'), false);
+  const novel = parseNovel(decoded.text, '记事本小说 卷三第.txt');
+  assert.equal(novel.title, '记事本小说');
+  assert.equal(novel.author, '测试');
+  assert.deepEqual(novel.chapters.map((c) => c.title), ['第一章 开始', '第二章 继续']);
+  assert.deepEqual(novel.chapters[0].paragraphs, ['这是第一段。', '这是第二段。']);
+  assert.deepEqual(novel.chapters[1].paragraphs, ['这是第三段。']);
+});
+
 test('chapter headings with commas, stops and exclamation marks are recognised', () => {
   assert.equal(matchHeadingLine('第五章 有枕头了，就该睡觉了'), '第五章 有枕头了，就该睡觉了');
   assert.equal(matchHeadingLine('第十六章 听我说话啊！'), '第十六章 听我说话啊！');

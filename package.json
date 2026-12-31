@@ -1,7 +1,7 @@
 {
   "name": "moyue-reader",
   "productName": "墨阅",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "墨阅 · 安静好用的桌面 TXT 小说阅读器",
   "main": "src/main/main.cjs",
   "type": "module",
@@ -14,11 +14,65 @@
     "test:unit": "node tests/unit.test.js",
     "test:e2e": "node tests/e2e.test.js",
     "test:regression": "node tests/regression.test.js",
-    "build:linux": "node scripts/build-linux.mjs"
+    "test:packaged": "node tests/packaged-smoke.mjs",
+    "build:linux": "node scripts/build-linux.mjs",
+    "build:win": "node scripts/build-win.mjs"
   },
   "devDependencies": {
     "@electron/asar": "^4.3.4",
     "electron": "^45.8.2",
+    "electron-builder": "^26.18.0",
     "playwright-core": "^1.66.1"
+  },
+  "build": {
+    "appId": "com.moyue.reader",
+    "productName": "墨阅",
+    "executableName": "moyue-reader",
+    "copyright": "Copyright © 2026 MoYue",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "package.json",
+      "src/**/*",
+      "samples/sample-yunbian.txt",
+      "README.md",
+      "LICENSE"
+    ],
+    "win": {
+      "icon": "build/icon.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "artifactName": "moyue-reader-${version}-win-${arch}.${ext}",
+      "requestedExecutionLevel": "asInvoker"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "墨阅",
+      "uninstallDisplayName": "墨阅 ${version}",
+      "deleteAppDataOnUninstall": false,
+      "installerLanguages": [
+        "zh_CN",
+        "en_US"
+      ],
+      "artifactName": "moyue-reader-setup-${version}.${ext}"
+    }
   }
 }

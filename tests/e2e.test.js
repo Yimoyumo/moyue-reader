@@ -10,6 +10,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
 const FIXTURES = path.join(__dirname, 'fixtures');
 const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'moyue-e2e-'));
+const IS_LINUX = process.platform === 'linux';
 
 let passed = 0;
 let failed = 0;
@@ -136,19 +137,36 @@ async function closeAllApps() {
   }
 }
 
+// Use the minimum supported window size for deterministic pagination across
+// platforms/fonts (the chapter still spans 5+ pages), and loosen layout checks
+// so the suite doesn't depend on the host screen resolution or CJK fonts.
+function seedWindowState(dataDir) {
+  fs.mkdirSync(dataDir, { recursive: true });
+  const statePath = path.join(dataDir, 'window-state.json');
+  if (!fs.existsSync(statePath)) {
+    fs.writeFileSync(statePath, JSON.stringify({ width: 1000, height: 660, maximized: false }), 'utf8');
+  }
+}
+
 async function launchApp(dataDir) {
   await closeAllApps();
+  seedWindowState(dataDir);
+  const env = { ...process.env, MOYUE_DATA_DIR: dataDir };
+  if (IS_LINUX) {
+    // Linux CI/dev containers often cannot use Chromium's SUID sandbox.
+    env.ELECTRON_DISABLE_SANDBOX = '1';
+  }
   const app = await electron.launch({
     executablePath: electronPath,
-    args: ['.', '--no-sandbox'],
+    args: IS_LINUX ? ['.', '--no-sandbox'] : ['.'],
     cwd: ROOT,
-    env: { ...process.env, MOYUE_DATA_DIR: dataDir, ELECTRON_DISABLE_SANDBOX: '1' },
+    env,
     timeout: 45000,
   });
   launchedApps.add(app);
   app.on('close', () => launchedApps.delete(app));
   const page = await app.firstWindow({ timeout: 30000 });
-  page.setDefaultTimeout(7000);
+  page.setDefaultTimeout(10000);
   const errors = [];
   page.on('console', (msg) => { if (msg.type() === 'error') errors.push(`console: ${msg.text()}`); });
   page.on('pageerror', (err) => errors.push(`pageerror: ${err.message}`));
@@ -237,6 +255,7 @@ let savedA = null;
 
 {
   let { app, page, cdp, errors } = await launchApp(dataA);
+  let sampleTotal = 0;
   const centerOfPage = async () => {
     const box = await page.locator('#pageViewport').boundingBox();
     return { x: box.x + box.width / 2, y: box.y + box.height / 2, box };
@@ -258,15 +277,17 @@ let savedA = null;
     assert.equal(st.view, 'reader');
     assert.equal(st.mode, 'paged');
     assert.equal(st.chapter, '第一章 雨天的旧书');
-    assert.equal(st.status, '1 / 4');
-    assert.equal(st.meta, '第 1 / 6 章 · 5%');
+    assert.match(st.status, /^1 \/ \d+$/);
+    sampleTotal = Number(st.status.split('/')[1].trim());
+    assert.ok(sampleTotal >= 4, `sample chapter should span at least 4 pages, got ${sampleTotal}`);
+    assert.match(st.meta, /^第 1 \/ 6 章 · \d+%$/);
     const geom = await page.evaluate(() => ({
       trackW: document.querySelector('#pageTrack').scrollWidth,
       vpW: document.querySelector('#pageViewport').clientWidth,
       cols: Math.round(document.querySelector('#pageTrack').scrollWidth / document.querySelector('#pageViewport').clientWidth),
     }));
-    assert.equal(geom.cols, 4);
-    assert.equal(geom.trackW, geom.vpW * 4);
+    assert.equal(geom.cols, sampleTotal);
+    assert.equal(geom.trackW, geom.vpW * sampleTotal);
   });
 
   await step('鼠标滚轮上下滚动可翻页；连续惯性只翻一页', async () => {
@@ -274,54 +295,54 @@ let savedA = null;
     await page.mouse.move(c.x, c.y);
     await page.mouse.wheel(0, 120);
     await page.waitForTimeout(520);
-    assert.equal((await readerState(page)).status, '2 / 4');
+    assert.equal((await readerState(page)).status, `2 / ${sampleTotal}`);
     await page.mouse.wheel(0, 120);
     await page.waitForTimeout(70);
     await page.mouse.wheel(0, 120);
     await page.waitForTimeout(480);
-    assert.equal((await readerState(page)).status, '3 / 4', 'continuation of the same scroll gesture should not skip another page');
+    assert.equal((await readerState(page)).status, `3 / ${sampleTotal}`, 'continuation of the same scroll gesture should not skip another page');
     await page.waitForTimeout(260);
     await page.mouse.wheel(0, 120);
     await page.waitForTimeout(520);
-    assert.equal((await readerState(page)).status, '4 / 4');
+    assert.equal((await readerState(page)).status, `4 / ${sampleTotal}`);
     await page.waitForTimeout(260);
     await page.mouse.wheel(0, -120);
     await page.waitForTimeout(520);
-    assert.equal((await readerState(page)).status, '3 / 4');
+    assert.equal((await readerState(page)).status, `3 / ${sampleTotal}`);
   });
 
   await step('方向键（含 ↑ ↓）与点击页面两侧翻页', async () => {
     await page.keyboard.press('ArrowUp');
     await page.waitForTimeout(420);
-    assert.equal((await readerState(page)).status, '2 / 4');
+    assert.equal((await readerState(page)).status, `2 / ${sampleTotal}`);
     await page.keyboard.press('ArrowDown');
     await page.waitForTimeout(420);
-    assert.equal((await readerState(page)).status, '3 / 4');
+    assert.equal((await readerState(page)).status, `3 / ${sampleTotal}`);
     await page.keyboard.press('ArrowLeft');
     await page.waitForTimeout(420);
-    assert.equal((await readerState(page)).status, '2 / 4');
+    assert.equal((await readerState(page)).status, `2 / ${sampleTotal}`);
 
     const c = await centerOfPage();
     await page.mouse.click(c.box.x + c.box.width * 0.9, c.y);
     await page.waitForTimeout(720);
-    assert.equal((await readerState(page)).status, '3 / 4');
+    assert.equal((await readerState(page)).status, `3 / ${sampleTotal}`);
     await page.mouse.click(c.box.x + c.box.width * 0.1, c.y);
     await page.waitForTimeout(720);
-    assert.equal((await readerState(page)).status, '2 / 4');
+    assert.equal((await readerState(page)).status, `2 / ${sampleTotal}`);
 
     // Double click selects text instead of turning a page.
     await page.mouse.dblclick(c.box.x + c.box.width * 0.88, c.y);
     await page.waitForTimeout(700);
-    assert.equal((await readerState(page)).status, '2 / 4');
+    assert.equal((await readerState(page)).status, `2 / ${sampleTotal}`);
   });
 
   await step('章节边界：末页翻到下一章，上一章/下一章按钮可用', async () => {
     await page.keyboard.press('End');
     await page.waitForTimeout(350);
-    assert.equal((await readerState(page)).status, '4 / 4');
+    assert.equal((await readerState(page)).status, `${sampleTotal} / ${sampleTotal}`);
     await page.keyboard.press('Home');
     await page.waitForTimeout(350);
-    assert.equal((await readerState(page)).status, '1 / 4');
+    assert.equal((await readerState(page)).status, `1 / ${sampleTotal}`);
     assert.equal(await page.locator('#btnPrevChapter').isDisabled(), true);
     await page.keyboard.press('End');
     await page.waitForTimeout(300);
@@ -335,13 +356,13 @@ let savedA = null;
     await page.waitForTimeout(450);
     st = await readerState(page);
     assert.equal(st.chapter, '第一章 雨天的旧书');
-    assert.equal(st.status, '1 / 4');
+    assert.equal(st.status, `1 / ${sampleTotal}`);
   });
 
   await step('书签：添加、书签列表、点击跳转、删除', async () => {
     await page.keyboard.press('ArrowRight');
     await page.waitForTimeout(420);
-    assert.equal((await readerState(page)).status, '2 / 4');
+    assert.equal((await readerState(page)).status, `2 / ${sampleTotal}`);
     await page.keyboard.press('Control+b');
     await page.waitForTimeout(220);
     assert.equal(await page.locator('#btnBookmark').getAttribute('class').then((c) => c.includes('active')), true);
@@ -359,7 +380,7 @@ let savedA = null;
     await page.waitForTimeout(450);
     let st = await readerState(page);
     assert.equal(st.chapter, '第一章 雨天的旧书');
-    assert.equal(st.status, '2 / 4');
+    assert.equal(st.status, `2 / ${sampleTotal}`);
     assert.equal(await page.locator('#btnBookmark').getAttribute('class').then((c) => c.includes('active')), true);
   });
 
@@ -929,6 +950,18 @@ const files = prepareFiles();
     assert.equal(await page.evaluate(() => window.api.libraryLoad()).then((l) => l.books.length), 1);
   });
 
+  if (process.platform === 'win32') {
+    await step('Windows 标题栏：最大化 / 还原按钮与图标状态同步', async () => {
+      assert.equal(await page.locator('#winMax').getAttribute('aria-label'), '最大化');
+      await page.click('#winMax');
+      await page.waitForFunction(() => document.querySelector('#winMax').getAttribute('aria-label') === '还原', null, { timeout: 5000 });
+      assert.equal(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isMaximized()), true);
+      await page.click('#winMax');
+      await page.waitForFunction(() => document.querySelector('#winMax').getAttribute('aria-label') === '最大化', null, { timeout: 5000 });
+      assert.equal(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].isMaximized()), false);
+    });
+  }
+
   await step('全流程无控制台错误或未捕获异常', async () => {
     assert.deepEqual(errors, []);
     await app.close();
@@ -940,7 +973,7 @@ const files = prepareFiles();
 // ---------------------------------------------------------------------------
 await closeAllApps();
 if (!process.env.MOYUE_KEEP_TMP) {
-  fs.rmSync(TMP, { recursive: true, force: true });
+  fs.rmSync(TMP, { recursive: true, force: true, maxRetries: 8, retryDelay: 250 });
 } else {
   console.log(`\nKept temp dir: ${TMP}`);
 }
