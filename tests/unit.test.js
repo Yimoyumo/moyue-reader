@@ -368,6 +368,19 @@ await test('EPUB2: NCX TOC, anchor split, JPEG cover and font-only obfuscation a
   assert.equal(parsed.cover.ext, 'jpg');
 });
 
+await test('EPUB: a lead-in image before the first TOC anchor stays in that chapter; duplicate heading is dropped', async () => {
+  const parsed = await parseEpub(path.join(EPUB_FIXTURES, 'long-epub3.epub'));
+  const doc = parsed.document;
+  assert.deepEqual(doc.chapters.map((c) => c.title), ['第一章 夜航', '第二章 灯影', '第三章 归岸']);
+  const first = doc.chapters[0];
+  assert.equal(first.blocks.length, 23);
+  assert.equal(first.blocks[0].type, 'img');
+  assert.equal(first.blocks[0].width, 160);
+  assert.equal(first.blocks[0].height, 100);
+  assert.equal(first.blocks.some((b) => b.type === 'h'), false, 'duplicate heading after the lead image should be dropped');
+  assert.equal(first.charCount, 1509);
+});
+
 await test('EPUB: DRM, fixed layout, malformed archives and unsafe paths are rejected', async () => {
   await assert.rejects(() => parseEpub(path.join(EPUB_FIXTURES, 'drm.epub')), /DRM|加密/);
   await assert.rejects(() => parseEpub(path.join(EPUB_FIXTURES, 'fixed-layout.epub')), /固定版式/);

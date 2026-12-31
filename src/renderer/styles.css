@@ -1411,11 +1411,9 @@ body.mode-reader[data-theme="night"] .reader-view::after { opacity: .055; mix-bl
   display: block;
   max-width: 100%;
   max-height: 56vh;
-  width: auto;
-  height: auto;
   margin: 0 auto;
-  border-radius: 5px;
   object-fit: contain;
+  border-radius: 5px;
   box-shadow: 0 12px 26px -18px var(--r-shadow);
 }
 .chapter-content .block-img[width][height] { max-width: min(100%, 720px); }

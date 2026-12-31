@@ -35,15 +35,15 @@
 
 | 平台 | 文件 | 说明 |
 | --- | --- | --- |
-| Windows x64 | `moyue-reader-setup-1.1.0.exe` | 安装版（NSIS），安装后从开始菜单或桌面启动「墨阅」 |
-| Windows x64 | `moyue-reader-1.1.0-win-x64.zip` | 免安装便携版，解压后运行 `moyue-reader.exe` |
-| Linux x64 | `moyue-reader_1.1.0_amd64.deb` | Debian / Ubuntu 安装包，安装后从应用菜单启动「墨阅」 |
-| Linux x64 | `moyue-reader-1.1.0-linux-x64.tar.gz` | 免安装便携版，解压后运行 `./moyue-reader/moyue-reader` |
+| Windows x64 | `moyue-reader-setup-1.1.1.exe` | 安装版（NSIS），安装后从开始菜单或桌面启动「墨阅」 |
+| Windows x64 | `moyue-reader-1.1.1-win-x64.zip` | 免安装便携版，解压后运行 `moyue-reader.exe` |
+| Linux x64 | `moyue-reader_1.1.1_amd64.deb` | Debian / Ubuntu 安装包，安装后从应用菜单启动「墨阅」 |
+| Linux x64 | `moyue-reader-1.1.1-linux-x64.tar.gz` | 免安装便携版，解压后运行 `./moyue-reader/moyue-reader` |
 
 ### Windows（Windows 10 / 11 x64）
 
-- **安装版**：运行 `moyue-reader-setup-1.1.0.exe`，默认安装到当前用户目录，无需管理员权限；可自选安装目录，并创建开始菜单与桌面快捷方式。卸载入口在「设置 → 应用 → 已安装的应用 → 墨阅」。
-- **便携版**：解压 `moyue-reader-1.1.0-win-x64.zip` 后直接运行其中的 `moyue-reader.exe`。
+- **安装版**：运行 `moyue-reader-setup-1.1.1.exe`，默认安装到当前用户目录，无需管理员权限；可自选安装目录，并创建开始菜单与桌面快捷方式。卸载入口在「设置 → 应用 → 已安装的应用 → 墨阅」。
+- **便携版**：解压 `moyue-reader-1.1.1-win-x64.zip` 后直接运行其中的 `moyue-reader.exe`。
 - 当前 Windows 包**未做代码签名**，首次运行可能出现 SmartScreen「Windows 已保护你的电脑」提示，点击「更多信息 → 仍要运行」即可。安装/卸载不会删除书架与阅读记录（保存在 `%APPDATA%\moyue-reader\`）。
 - 阅读排版优先使用系统自带的宋体（SimSun）、微软雅黑（Microsoft YaHei）与楷体（KaiTi）；不同系统字体下的分页会与 Linux 截图略有差异。
 
@@ -51,10 +51,10 @@
 
 ```bash
 # Debian / Ubuntu
-sudo apt install ./moyue-reader_1.1.0_amd64.deb
+sudo apt install ./moyue-reader_1.1.1_amd64.deb
 
 # 或者免安装运行
-tar -xzf moyue-reader-1.1.0-linux-x64.tar.gz
+tar -xzf moyue-reader-1.1.1-linux-x64.tar.gz
 ./moyue-reader/moyue-reader
 ```
 

@@ -1,4 +1,4 @@
-## 墨阅 1.1.0 · 支持 TXT / EPUB 的桌面小说阅读器
+## 墨阅 1.1.1 · 支持 TXT / EPUB 的桌面小说阅读器
 
 本版本在 TXT 阅读的基础上新增 **EPUB 2 / 3（可重排）** 支持，同时继续提供 Windows x64 与 Linux x64 安装包。本地运行、不联网，把喜欢的文字收进一方安静的角落。
 
@@ -6,8 +6,8 @@
 
 | 文件 | 说明 |
 | --- | --- |
-| `moyue-reader-setup-1.1.0.exe` | 安装版（NSIS），安装后从开始菜单或桌面打开「墨阅」 |
-| `moyue-reader-1.1.0-win-x64.zip` | 免安装便携版，解压后运行 `moyue-reader.exe` |
+| `moyue-reader-setup-1.1.1.exe` | 安装版（NSIS），安装后从开始菜单或桌面打开「墨阅」 |
+| `moyue-reader-1.1.1-win-x64.zip` | 免安装便携版，解压后运行 `moyue-reader.exe` |
 
 - 支持 Windows 10 / 11 x64
 - 安装版默认安装到当前用户目录，无需管理员权限；可自选安装目录，并创建开始菜单与桌面快捷方式
@@ -18,17 +18,25 @@
 
 | 文件 | 说明 |
 | --- | --- |
-| `moyue-reader_1.1.0_amd64.deb` | Debian / Ubuntu 安装包，安装后在应用菜单打开「墨阅」 |
-| `moyue-reader-1.1.0-linux-x64.tar.gz` | 免安装便携版，解压后运行 `./moyue-reader/moyue-reader` |
+| `moyue-reader_1.1.1_amd64.deb` | Debian / Ubuntu 安装包，安装后在应用菜单打开「墨阅」 |
+| `moyue-reader-1.1.1-linux-x64.tar.gz` | 免安装便携版，解压后运行 `./moyue-reader/moyue-reader` |
 
 ```bash
 # Debian / Ubuntu
-sudo apt install ./moyue-reader_1.1.0_amd64.deb
+sudo apt install ./moyue-reader_1.1.1_amd64.deb
 
 # 免安装版
-tar -xzf moyue-reader-1.1.0-linux-x64.tar.gz
+tar -xzf moyue-reader-1.1.1-linux-x64.tar.gz
 ./moyue-reader/moyue-reader
 ```
+
+### 1.1.1 更新
+
+- **修复含插图 EPUB 的分页稳定性**：插图未解码完成时按 `width` / `height` 预留版面，并在图片加载完成后自动校正分页，避免首屏与翻到章末时总页数不一致
+- **修复章首插图后的重复标题**：当目录锚点后的首个文字块是章节标题且前面只有插图时，自动去掉与阅读器页头重复的标题
+- **修复章首插图被拆成单独一章**：目录锚点之前只有插图 / 分隔线时，将其并入该章而不是生成纯图片章节
+- **回归补充**：EPUB 测试夹具新增“章首插图 + 重复标题”场景，并验证跨页翻页、搜索跳转与重启后位置一致
+- 真实中文 EPUB 小说回归通过：505 章 / 236 万字，封面与 503 处重复插图资源去重、目录分批加载、搜索、书签、滚动模式与重启持久化均正常
 
 ### 1.1.0 更新
 
@@ -61,9 +69,10 @@ tar -xzf moyue-reader-1.1.0-linux-x64.tar.gz
 
 ### 测试
 
-- 单元测试 27 / 27（含 EPUB2 / EPUB3 解析、锚点拆分、图片与封面、DRM / 固定版式 / 路径穿越拒绝、块模型）
+- 单元测试 28 / 28（含 EPUB2 / EPUB3 解析、锚点拆分、图片与封面、DRM / 固定版式 / 路径穿越拒绝、块模型）
 - 端到端测试 30 / 30（真实 Electron 窗口，含 6 个 EPUB 场景；Windows 额外增加 1 项标题栏验证）
 - 真实 TXT 小说回归：457 章 / 116 万字 / 545 段 44 页超长章节，全部通过
+- 真实中文 EPUB 小说回归：505 章 / 236 万字，通过
 - 打包版冒烟测试：Linux 与 Windows 均覆盖 TXT + EPUB 导入、封面、插图、搜索
 
 完整说明与快捷键见仓库 [README](https://github.com/Yimoyumo/moyue-reader#readme)。许可证：MIT。

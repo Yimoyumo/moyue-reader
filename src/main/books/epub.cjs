@@ -432,11 +432,14 @@ async function parseEpub(filePath) {
         titleText = cleanText((heading && heading.text) || fallbackTitle || '');
       }
       if (!titleText) titleText = `第 ${chapters.length + 1} 章`;
-      if (blocks.length && blocks[0].type === 'h') {
-        const headingText = cleanText(blocks[0].text);
+      // Drop a repeated chapter heading near the start, even when an
+      // illustration precedes it (common in Chinese web-novel EPUBs).
+      const firstTextIndex = blocks.findIndex((b) => b.type !== 'img' && b.type !== 'hr');
+      if (firstTextIndex !== -1 && blocks[firstTextIndex].type === 'h') {
+        const headingText = cleanText(blocks[firstTextIndex].text);
         const normTitle = cleanText(titleText);
         if (headingText && (headingText === normTitle || normTitle.includes(headingText) || headingText.includes(normTitle))) {
-          blocks = blocks.slice(1);
+          blocks = blocks.filter((_, index) => index !== firstTextIndex);
         }
       }
       if (!blocks.length) return;
@@ -471,7 +474,16 @@ async function parseEpub(filePath) {
           }
         }
         if (unique.length && unique[0].start > 0) {
-          unique.unshift({ start: 0, title: unique[0].title, order: -1, hasFragment: false });
+          const leading = doc.blocks.slice(0, unique[0].start);
+          const hasLeadingText = leading.some((b) => b && b.type !== 'img' && b.type !== 'hr'
+            && b.type !== 'skip' && b.text && b.text.trim());
+          if (hasLeadingText) {
+            unique.unshift({ start: 0, title: unique[0].title, order: -1, hasFragment: false });
+          } else {
+            // Only illustrations/dividers precede the first TOC anchor: keep
+            // them with the chapter instead of creating an image-only chapter.
+            unique[0].start = 0;
+          }
         }
         for (let i = 0; i < unique.length; i += 1) {
           const start = unique[i].start;

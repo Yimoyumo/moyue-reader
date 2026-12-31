@@ -428,6 +428,29 @@ export function createReader({ initialSettings, hooks }) {
       el.scrollContent.innerHTML = html;
       el.pageTrack.innerHTML = '';
     }
+    bindBlockImageLoads();
+  }
+
+  // Width/height attributes reserve each illustration's box before the image
+  // decodes. If an image still changes size (e.g. missing dimensions), refresh
+  // the layout once it finishes so page numbers stay accurate.
+  function bindBlockImageLoads() {
+    const root = settings.mode === 'paged' ? el.pageTrack : el.scrollContent;
+    root.querySelectorAll('img.block-img').forEach((img) => {
+      if (img.complete) return;
+      const refresh = () => {
+        if (!book || !novel || !chapter) return;
+        if (settings.mode === 'paged') {
+          layoutPaged(pageCount > 0 ? pageIndex / pageCount : 0);
+          afterPositionChange({ persist: false });
+        } else {
+          layoutScroll(lastScrollRatio);
+          afterPositionChange({ persist: false });
+        }
+      };
+      img.addEventListener('load', refresh, { once: true });
+      img.addEventListener('error', refresh, { once: true });
+    });
   }
 
   function updateChrome() {

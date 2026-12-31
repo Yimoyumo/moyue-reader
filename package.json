@@ -1,7 +1,7 @@
 {
   "name": "moyue-reader",
   "productName": "墨阅",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "墨阅 · 安静好用的桌面 TXT / EPUB 小说阅读器",
   "main": "src/main/main.cjs",
   "type": "module",
