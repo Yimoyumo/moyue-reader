@@ -28,24 +28,32 @@
 - **持久化**：阅读进度、书签、阅读设置、窗口大小自动保存，下次打开接着读
 - **隐私**：不联网；导入的 TXT 会复制到应用本地书库，原文件不受影响
 
-## 安装与运行（Linux）
+## 下载与安装
 
 已发布的安装包可在 [GitHub Releases](https://github.com/Yimoyumo/moyue-reader/releases) 直接下载。
 
-也可以本地运行 `npm run build:linux` 打包，构建产物会生成在 `dist/`（仓库不提交二进制产物）：
+| 平台 | 文件 | 说明 |
+| --- | --- | --- |
+| Windows x64 | `moyue-reader-setup-1.0.1.exe` | 安装版（NSIS），安装后从开始菜单或桌面启动「墨阅」 |
+| Windows x64 | `moyue-reader-1.0.1-win-x64.zip` | 免安装便携版，解压后运行 `moyue-reader.exe` |
+| Linux x64 | `moyue-reader_1.0.1_amd64.deb` | Debian / Ubuntu 安装包，安装后从应用菜单启动「墨阅」 |
+| Linux x64 | `moyue-reader-1.0.1-linux-x64.tar.gz` | 免安装便携版，解压后运行 `./moyue-reader/moyue-reader` |
 
-| 文件 | 说明 |
-| --- | --- |
-| `moyue-reader_1.0.0_amd64.deb` | Debian / Ubuntu 安装包，安装后从应用菜单启动「墨阅」 |
-| `moyue-reader-1.0.0-linux-x64.tar.gz` | 免安装绿色版：解压后运行 `./moyue-reader/moyue-reader` |
-| `moyue-reader/` | 已解压的绿色版目录，可直接运行 `./moyue-reader/moyue-reader` |
+### Windows（Windows 10 / 11 x64）
+
+- **安装版**：运行 `moyue-reader-setup-1.0.1.exe`，默认安装到当前用户目录，无需管理员权限；可自选安装目录，并创建开始菜单与桌面快捷方式。卸载入口在「设置 → 应用 → 已安装的应用 → 墨阅」。
+- **便携版**：解压 `moyue-reader-1.0.1-win-x64.zip` 后直接运行其中的 `moyue-reader.exe`。
+- 当前 Windows 包**未做代码签名**，首次运行可能出现 SmartScreen「Windows 已保护你的电脑」提示，点击「更多信息 → 仍要运行」即可。安装/卸载不会删除书架与阅读记录（保存在 `%APPDATA%\moyue-reader\`）。
+- 阅读排版优先使用系统自带的宋体（SimSun）、微软雅黑（Microsoft YaHei）与楷体（KaiTi）；不同系统字体下的分页会与 Linux 截图略有差异。
+
+### Linux（x64）
 
 ```bash
 # Debian / Ubuntu
-sudo apt install ./dist/moyue-reader_1.0.0_amd64.deb
+sudo apt install ./moyue-reader_1.0.1_amd64.deb
 
 # 或者免安装运行
-tar -xzf dist/moyue-reader-1.0.0-linux-x64.tar.gz
+tar -xzf moyue-reader-1.0.1-linux-x64.tar.gz
 ./moyue-reader/moyue-reader
 ```
 
@@ -77,22 +85,28 @@ tar -xzf dist/moyue-reader-1.0.0-linux-x64.tar.gz
 
 ## 从源码运行
 
-需要 Node.js 20+（开发环境为 Node 26）和 npm。
+需要 Node.js 22+（开发环境为 Node 26）和 npm。
 
 ```bash
 npm install
-npm run start:no-sandbox   # 本机/容器开发环境；若系统已配置好沙箱，也可用 npm start
+npm start                 # Windows / 已配置好沙箱的 Linux 桌面环境
+npm run start:no-sandbox  # 无 SUID 沙箱的 Linux 开发机或容器
 ```
 
-首次启动会自动在书架放入一本示例小说《云边书店》。
+首次启动会自动在书架放入一本示例小说《云边书店》。Electron 45 在首次运行或打包时才会下载对应平台的运行时二进制，这一步需要能访问 Electron 下载源；网络较慢时可设置镜像：
+
+```bash
+ELECTRON_MIRROR="https://npmmirror.com/mirrors/electron/" npm install
+```
 
 ### 测试
 
 ```bash
-npm test                                      # 单元测试 + 完整端到端测试（24 个场景）
+npm test                                      # 单元测试 + 完整端到端测试（24 个场景；Windows 额外验证标题栏最大化）
 npm run test:unit                             # 仅单元测试
 npm run test:e2e                              # 仅端到端测试
 node tests/regression.test.js "/path/to/任意小说.txt"   # 对真实 TXT 做完整回归（不改原文件）
+npm run test:packaged                         # 对 dist/ 下的打包版做冒烟测试（需先打包）
 ```
 
 端到端测试与真实小说回归测试会启动真实的 Electron 窗口，通过界面操作验证导入、编码、翻页、滚轮、目录、搜索、书签、设置与持久化。
@@ -109,17 +123,29 @@ npm run build:linux
 - `dist/moyue-reader-<version>-linux-x64.tar.gz`
 - `dist/moyue-reader/`（解压后的运行目录）
 
-说明：为了让 Electron 二进制在 `npm install` 较慢的网络环境下也能顺利下载，安装 Electron 时可以设置镜像，例如：
+### 重新打包（Windows）
 
 ```bash
-ELECTRON_MIRROR="https://npmmirror.com/mirrors/electron/" npm install
+npm run build:win          # 完整打包：NSIS 安装器 + 便携 zip + win-unpacked 目录
+npm run build:win -- --dir # 仅生成 dist/win-unpacked/，用于测试
 ```
+
+Windows 包使用 `electron-builder` 构建，图标来自 `build/icon.ico`，产物生成在 `dist/`：
+
+- `dist/moyue-reader-setup-<version>.exe`（NSIS 安装器，中文 / 英文界面，可自选安装目录）
+- `dist/moyue-reader-<version>-win-x64.zip`（免安装便携版）
+- `dist/win-unpacked/moyue-reader.exe`（解压后的运行目录）
+
+建议在 Windows 本机或 GitHub Actions 的 `windows-latest` 上打包。在 Linux / macOS 上仅生成解压目录（`npm run build:win -- --dir`）不需要 Wine；生成 NSIS 安装器需要系统已安装 Wine（`wine` 命令在 PATH 中，例如 `sudo apt install wine64`）。发布工作流（`.github/workflows/release.yml`）会在推送 `v*` 标签时并行构建 Linux 与 Windows 包：Linux 运行单元测试，Windows 运行单元测试、端到端测试、打包和打包版冒烟测试，两者都通过后统一创建或更新 GitHub Release。
+
+Windows 包当前未签名；如果以后配置了代码签名证书，可在工作流中通过 `CSC_LINK` / `CSC_KEY_PASSWORD` 启用签名。未签名时无需设置，工作流已关闭证书自动探测。便携版不会注册 `.txt` 文件关联，安装版也不会抢占系统默认的 `.txt` 打开方式；可将 TXT 拖进窗口或通过应用内「导入」添加书籍。
 
 ## 项目结构
 
 ```
 moyue-reader/
-├── package.json
+├── package.json                 # 脚本、依赖与 electron-builder 的 Windows 打包配置
+├── build/icon.ico               # Windows 可执行文件 / 安装器 / 快捷方式图标（多尺寸）
 ├── src/
 │   ├── main/main.cjs            # Electron 主进程：窗口、IPC、书库文件读写
 │   ├── preload/preload.cjs      # 安全桥接 window.api
@@ -136,11 +162,14 @@ moyue-reader/
 │           └── util.js          # 通用工具
 ├── samples/sample-yunbian.txt   # 示例小说
 ├── docs/screenshots/            # README 界面展示图
-├── scripts/build-linux.mjs      # Linux 打包脚本（deb + tar.gz + 运行目录）
+├── scripts/
+│   ├── build-linux.mjs          # Linux 打包脚本（deb + tar.gz + 运行目录）
+│   └── build-win.mjs            # Windows 打包脚本（electron-builder：NSIS + zip）
 └── tests/
     ├── unit.test.js             # 解析、编码、位置换算、设置单测
-    ├── e2e.test.js              # 24 个端到端场景
+    ├── e2e.test.js              # 24 个端到端场景（Windows 额外验证标题栏）
     ├── regression.test.js       # 任意真实 TXT 回归脚本
+    ├── packaged-smoke.mjs       # Linux / Windows 打包版冒烟测试
     └── fixtures/                # GBK / Big5 测试文本
 ```
 
@@ -148,8 +177,10 @@ moyue-reader/
 
 - 仅支持 `.txt` 文本小说（UTF-8 / GBK / GB18030 / Big5 / UTF-16），单个文件上限 250 MB
 - 阅读方式以整章为单位加载；上万段的超长章节也能正常分页（实测 545 段、44 页流畅翻页与检索）
-- 当前打包脚本面向 Linux x64；`src/` 代码本身不依赖平台，Electron 工程可移植到 Windows / macOS 打包
-- 如果系统缺少中文字体，建议安装 `fonts-noto-cjk`（Debian / Ubuntu 包已列为推荐依赖），否则会回退到系统默认字体
+- 当前提供 Linux x64 与 Windows x64 两种打包目标；macOS 未打包，但 `src/` 代码本身不依赖特定平台
+- Windows 版使用系统自带中文字体（微软雅黑 / 宋体 / 楷体），在缺少这些字体的系统上会回退到默认字体，分页位置可能与 Linux 版略有差异
+- Linux 桌面如果缺少中文字体，建议安装 `fonts-noto-cjk`（Debian / Ubuntu 包已列为推荐依赖），否则会回退到系统默认字体
+- 默认不注册 `.txt` 文件关联，不会抢占系统默认的打开方式；可将 TXT 拖进窗口或通过应用内「导入」添加书籍
 
 ## License
 
